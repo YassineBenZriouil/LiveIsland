@@ -13,7 +13,7 @@ struct AgentChoicePicker: View {
                 AgentChoiceSegment(choice: choice, selected: choice == selection) { choose(choice) }
             }
         }
-        .padding(3) // YBZ's segmented track padding.
+        .padding(YBZ.Size.trackPadding)
         .ybzInset(radius: YBZ.Radius.control, recessed: true)
         .fixedSize()
         .accessibilityElement(children: .contain)

@@ -76,7 +76,7 @@ struct MenuBarPanel: View {
     private var footer: some View {
         HStack(spacing: YBZ.Space.s2) {
             Button { model.expand() } label: {
-                Label("Open Island", systemImage: "capsule.portrait").frame(maxWidth: .infinity)
+                Label("Open the island", systemImage: "capsule.portrait").frame(maxWidth: .infinity)
             }
             .buttonStyle(.ybzPrimary)
             Button { NSApp.terminate(nil) } label: {
@@ -141,7 +141,7 @@ private struct QuickToggles: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: YBZ.Space.s2) {
             QuickToggle(symbol: "music.note", title: "Media", isOn: $model.showMedia)
-            QuickToggle(symbol: "sparkles", title: "Agents", isOn: $model.showAgents)
+            QuickToggle(symbol: IslandTab.agents.symbol, title: "Agents", isOn: $model.showAgents)
             QuickToggle(symbol: "phone", title: "Calls", isOn: $model.showCalls)
             QuickToggle(symbol: "airpodspro", title: "Devices", isOn: $model.showDevices)
             QuickToggle(symbol: "calendar", title: "Calendar", isOn: $model.showCalendar)
@@ -173,22 +173,13 @@ private struct QuickToggle: View {
             .frame(maxWidth: .infinity, minHeight: YBZ.Space.s12 + YBZ.Space.s5)
             .contentShape(RoundedRectangle(cornerRadius: YBZ.Radius.card, style: .continuous))
         }
-        .buttonStyle(QuickPressStyle())
+        .buttonStyle(PressableStyle())
         .modifier(Card(padding: 0, highlight: isOn ? .strong : nil))
         .help(isOn ? "Hide \(title.lowercased()) in the island" : "Show \(title.lowercased()) in the island")
         // A toggle in all but looks: VoiceOver says whether it's on.
         .accessibilityLabel(title)
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityHint(isOn ? "Hides \(title.lowercased()) in the island" : "Shows \(title.lowercased()) in the island")
-    }
-}
-
-/// YBZ's press: a fade to 0.65, no scale and no bounce.
-private struct QuickPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.65 : 1)
-            .animation(Motion.animation(YBZ.Timing.hover), value: configuration.isPressed)
     }
 }
 
@@ -246,14 +237,14 @@ private struct AccountStrip: View {
                         if !others.isEmpty {
                             Section("Claude Code") {
                                 ForEach(others) { account in
-                                    Button("\(account.identity.displayName) — \(usage(account))") { model.switchAccount(account) }
+                                    Button("\(account.identity.displayName) · \(usage(account))") { model.switchAccount(account) }
                                 }
                             }
                         }
                         if !codex.isEmpty {
                             Section("Codex") {
                                 ForEach(codex) { account in
-                                    Button("\(account.identity.email) — \(usage(account))") { model.switchAccount(account) }
+                                    Button("\(account.identity.email) · \(usage(account))") { model.switchAccount(account) }
                                 }
                             }
                         }
@@ -263,7 +254,7 @@ private struct AccountStrip: View {
                     .menuStyle(.borderlessButton)
                     .fixedSize()
                 } else if model.hasNoSwitcher {
-                    Button("Set Up Switching") { model.openSettings(.accounts) }
+                    Button("Set up switching") { model.openSettings(.accounts) }
                         .buttonStyle(.ybzGhost)
                         .help("\(model.agentChoice.switchers) \(model.agentChoice == .both ? "switch" : "switches") accounts, by hand or before one runs out")
                 }

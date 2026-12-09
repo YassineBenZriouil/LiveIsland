@@ -191,10 +191,10 @@ private struct TabButton: View {
     @ViewBuilder private var badge: some View {
         if tab == .agents, model.tab != .agents {
             if model.sessions.contains(where: { $0.state == .waiting }) {
-                Circle().fill(YBZ.Palette.textPrimary).frame(width: 6, height: 6)
+                Circle().fill(YBZ.Palette.textPrimary).frame(width: YBZ.Size.dot, height: YBZ.Size.dot)
                     .offset(x: -YBZ.Space.half, y: YBZ.Space.half)
             } else if model.sessions.contains(where: { $0.state == .working }) {
-                Circle().fill(YBZ.Palette.textTertiary).frame(width: 6, height: 6)
+                Circle().fill(YBZ.Palette.textTertiary).frame(width: YBZ.Size.dot, height: YBZ.Size.dot)
                     .offset(x: -YBZ.Space.half, y: YBZ.Space.half)
             }
         }
@@ -323,7 +323,7 @@ private struct MediaPage: View {
                             .privacySensitive()
                             Spacer(minLength: 0)
                             Waveform(meter: model.levels, style: .large, color: YBZ.Palette.textPrimary, playing: track.isPlaying)
-                                .opacity(track.isPlaying ? 1 : 0.45)
+                                .opacity(track.isPlaying ? 1 : YBZ.Opacity.disabled)
                                 .padding(.top, YBZ.Space.half)
                         }
                         Spacer(minLength: YBZ.Space.s2)
@@ -353,7 +353,7 @@ private struct MediaPage: View {
 
     private func subtitle(_ track: NowPlaying) -> String {
         let parts = [track.artist, track.album].filter { !$0.isEmpty }
-        return parts.isEmpty ? AppInfo.name(track.bundleIdentifier) ?? " " : parts.joined(separator: " — ")
+        return parts.isEmpty ? AppInfo.name(track.bundleIdentifier) ?? " " : parts.joined(separator: " · ")
     }
 }
 
@@ -501,7 +501,7 @@ private struct PlayerSwitcher: View {
             }
             ForEach(model.idlePlayers, id: \.self) { bundle in
                 Button { model.launchPlayer(bundle) } label: {
-                    chip(bundle, named: false, playing: false, selected: false).opacity(0.55)
+                    chip(bundle, named: false, playing: false, selected: false).opacity(YBZ.Opacity.disabled)
                 }
                 .buttonStyle(PressableStyle())
                 .help("Play in \(AppInfo.name(bundle) ?? "the app")")
@@ -799,7 +799,7 @@ private struct AgentsPage: View {
                     VStack(spacing: YBZ.Space.s2) {
                         HStack(spacing: -YBZ.Space.s2) {
                             ForEach(model.agentChoice.kinds, id: \.self) { kind in
-                                AgentAvatar(kind: kind, state: .idle, size: 36)
+                                AgentAvatar(kind: kind, state: .idle, size: YBZ.Space.s8 + YBZ.Space.s1)
                             }
                         }
                         Text("No agents running").ybzText(.title)
@@ -1529,12 +1529,10 @@ private struct ActivityPage: View {
     }
 }
 
-/// A symbol on a glass square, in white: YBZ is monochrome, so `tint` is kept for its callers
-/// but not drawn.
+/// A symbol on a glass square, in white: YBZ is monochrome.
 struct IconBadge: View {
     let symbol: String
-    let tint: Color
-    var size: CGFloat = 20
+    var size: CGFloat = YBZ.Space.s5
 
     var body: some View {
         let radius = size >= 36 ? YBZ.Radius.control : size >= 24 ? YBZ.Radius.tab : YBZ.Radius.chip
@@ -1560,7 +1558,7 @@ private struct Tile<Accessory: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: YBZ.Space.s2) {
             HStack(spacing: YBZ.Space.s2) {
-                IconBadge(symbol: symbol, tint: YBZ.Palette.textPrimary)
+                IconBadge(symbol: symbol)
                 Text(title).ybzText(.label).foregroundStyle(YBZ.Palette.textMuted).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
@@ -1815,7 +1813,7 @@ private struct BatteryTile: View {
 
     var body: some View {
         let battery = model.system.battery
-        Tile(symbol: "bolt.fill", title: "Battery") {
+        Tile(symbol: "bolt", title: "Battery") {
             if let battery {
                 HStack(alignment: .center, spacing: YBZ.Space.s3) {
                     Text("\(battery.percent)%").ybzText(.heading, numbers: true)
@@ -1890,7 +1888,7 @@ private struct MicrophoneTile: View {
     var body: some View {
         let call = model.system.call
         let apps = model.system.microphoneApps
-        Tile(symbol: call != nil ? "phone.fill" : "mic.fill",
+        Tile(symbol: call != nil ? "phone" : "mic",
              title: call != nil ? "Call" : "Microphone", accessory: {
             if call != nil { MicMuteButton(microphone: model.microphone) }
         }) {
@@ -1902,7 +1900,7 @@ private struct MicrophoneTile: View {
                 .ybzText(.caption, numbers: true).foregroundStyle(YBZ.Palette.textSecondary)
             } else if let app = apps.first {
                 HStack(spacing: YBZ.Space.s2) {
-                    Circle().fill(YBZ.Palette.textPrimary).frame(width: 6, height: 6)
+                    Circle().fill(YBZ.Palette.textPrimary).frame(width: YBZ.Size.dot, height: YBZ.Size.dot)
                     Text(app).ybzText(.title).lineLimit(1)
                 }
                 Text(apps.count > 1 ? "+\(apps.count - 1) more listening" : "Listening now")
@@ -1943,10 +1941,10 @@ private struct CameraTile: View {
     @EnvironmentObject private var model: IslandModel
 
     var body: some View {
-        Tile(symbol: "video.fill", title: "Camera") {
+        Tile(symbol: "video", title: "Camera") {
             if model.system.cameraOn {
                 HStack(spacing: YBZ.Space.s2) {
-                    Circle().fill(YBZ.Palette.textPrimary).frame(width: 6, height: 6)
+                    Circle().fill(YBZ.Palette.textPrimary).frame(width: YBZ.Size.dot, height: YBZ.Size.dot)
                     Text("In use").ybzText(.title)
                 }
                 Text("An app is using the camera").ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).lineLimit(1)
@@ -2003,8 +2001,8 @@ enum AppInfo {
     }
 }
 
-/// Plain buttons that dip slightly and dim to YBZ's pressed opacity, with no bounce; under
-/// Reduce Motion they only dim.
+/// Plain buttons that dim to YBZ's pressed opacity: no scale, no bounce (YBZ's press is
+/// opacity only, so Reduce Motion has nothing to take away).
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Pressed(label: configuration.label, isPressed: configuration.isPressed)
@@ -2018,8 +2016,7 @@ struct PressableStyle: ButtonStyle {
 
         var body: some View {
             label
-                .scaleEffect(isPressed && !reduceMotion ? 0.96 : 1)
-                .opacity(isPressed ? 0.65 : 1)
+                .opacity(isPressed ? YBZ.Opacity.pressed : 1)
                 .animation(YBZ.Timing.reduced(YBZ.Timing.hover, reduceMotion), value: isPressed)
         }
     }

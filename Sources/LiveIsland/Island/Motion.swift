@@ -3,8 +3,8 @@ import LiveIslandCore
 import SwiftUI
 
 /// The island's movement, toned down under Reduce Motion (System Settings › Accessibility ›
-/// Display): springs become a short ease with no bounce, blurred swaps a plain fade, and
-/// pulsing symbols and press-scales stay still. Views read the setting from the environment,
+/// Display): springs become a short ease with no bounce, blurred swaps a plain fade,
+/// and pulsing symbols stay still. Views read the setting from the environment,
 /// so they follow it the moment it changes; button actions, which can't, ask the workspace.
 enum Motion {
     /// What a spring turns into: quick enough that nothing seems to lag, with no overshoot.

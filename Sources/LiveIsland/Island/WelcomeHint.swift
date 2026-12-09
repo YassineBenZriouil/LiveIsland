@@ -13,7 +13,7 @@ struct WelcomeHint: View {
     var body: some View {
         HStack(alignment: .top, spacing: YBZ.Space.s3) {
             // A grey glass well with a white outline icon: no colour, no gradient.
-            Image(systemName: model.welcomesFirstRun ? "cursorarrow.motionlines" : "sparkles")
+            Image(systemName: model.welcomesFirstRun ? "cursorarrow.motionlines" : IslandTab.agents.symbol)
                 .font(.system(size: YBZ.Size.iconMedium, weight: .semibold))
                 .foregroundStyle(YBZ.Palette.iconActive)
                 .frame(width: YBZ.Size.control, height: YBZ.Size.control)

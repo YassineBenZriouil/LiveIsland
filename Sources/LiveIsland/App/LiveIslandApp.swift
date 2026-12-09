@@ -67,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if detail == "top" { model.islandPlacement = nil } else { model.beginMovingIsland() }
             case "update":
                 // update and update/install both check now and show Software Update, where
-                // Update Now waits for the person's tap: any web page can open a link, so a
+                // Update now waits for the person's tap: any web page can open a link, so a
                 // link never installs on its own.
                 model.openSettings(.updates)
                 Task { await model.updater.check() }

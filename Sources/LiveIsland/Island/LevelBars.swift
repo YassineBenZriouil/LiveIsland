@@ -114,7 +114,7 @@ final class LevelBarsView: NSView {
 
     private let style: Style
     private var occlusionToken: NSObjectProtocol?
-    private var bars: [CAGradientLayer] = []
+    private var bars: [CALayer] = []
     private var heights: [CGFloat]
 
     init(style: Style) {
@@ -123,15 +123,10 @@ final class LevelBarsView: NSView {
         super.init(frame: CGRect(origin: .zero, size: style.size))
         wantsLayer = true
         layer?.masksToBounds = false
-        let center = CGFloat(style.bars - 1) / 2
-        for index in 0..<style.bars {
-            let bar = CAGradientLayer()
+        for _ in 0..<style.bars {
+            // One solid grey per bar, like every YBZ fill: no gradient, no fading toward the ends.
+            let bar = CALayer()
             bar.cornerRadius = style.width / 2
-            bar.startPoint = CGPoint(x: 0.5, y: 0)
-            bar.endPoint = CGPoint(x: 0.5, y: 1)
-            bar.locations = [0, 0.5, 1]
-            // The middle bars are the brightest.
-            bar.opacity = Float(1 - 0.3 * abs(CGFloat(index) - center) / max(center, 1))
             layer?.addSublayer(bar)
             bars.append(bar)
         }
@@ -210,14 +205,10 @@ final class LevelBarsView: NSView {
     }
 
     private func applyColor() {
-        // The grey itself in the middle, a step dimmer at both ends: YBZ's `text-secondary`
-        // (#c7c7c7) against `text-primary` white, applied to whatever grey was asked for.
-        let core = color.usingColorSpace(.sRGB) ?? color
-        let ends = core.blended(withFraction: 1 - 0xC7 / 255.0, of: .black) ?? core
-        let colors = [ends.cgColor, core.cgColor, ends.cgColor]
+        let fill = (color.usingColorSpace(.sRGB) ?? color).cgColor
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.2)
-        for bar in bars { bar.colors = colors }
+        for bar in bars { bar.backgroundColor = fill }
         CATransaction.commit()
     }
 }

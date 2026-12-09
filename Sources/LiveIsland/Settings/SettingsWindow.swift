@@ -24,7 +24,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: return "gearshape"
         case .island: return "capsule"
         case .media: return "music.note"
-        case .agents: return "sparkles"
+        case .agents: return IslandTab.agents.symbol
         case .accounts: return "person.2"
         case .updates: return "arrow.triangle.2.circlepath"
         case .about: return "info.circle"
@@ -287,11 +287,9 @@ struct PageHeader: View {
     }
 }
 
-/// A toggle row with an icon, like System Settings. `tint` is only kept so older callers still
-/// compile: YBZ draws every icon in grey and ignores it.
+/// A toggle row with an icon, like System Settings; YBZ draws every icon in grey.
 struct ToggleRow: View {
     let symbol: String
-    var tint: Color? = nil
     let title: String
     var detail: String? = nil
     @Binding var isOn: Bool
@@ -402,7 +400,7 @@ private struct GeneralPage: View {
                 ToggleRow(symbol: "power", title: "Open at login",
                           isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
             } header: {
-                SettingsSectionTitle("Behavior")
+                SettingsSectionTitle("Behaviour")
             }
             ShortcutSection(shortcut: model.shortcut)
             SwitchingSetUpSection(claude: model.claudeSwap, codex: model.codexSwap)
@@ -488,10 +486,10 @@ private struct IslandPage: View {
                 IslandPreview().frame(maxWidth: .infinity).padding(.vertical, YBZ.Space.s2)
             }
             Section {
-                ToggleRow(symbol: "music.note", title: "Now Playing", detail: "Artwork, waveform and controls", isOn: $model.showMedia)
-                ToggleRow(symbol: "sparkles", title: "AI Agents", detail: "\(model.agentChoice.names) at work", isOn: $model.showAgents)
-                ToggleRow(symbol: "phone", title: "Calls, Microphone & Camera", detail: "FaceTime, Zoom, Teams and more", isOn: $model.showCalls)
-                ToggleRow(symbol: "airpodspro", title: "AirPods & Charging", detail: "Battery levels when they connect", isOn: $model.showDevices)
+                ToggleRow(symbol: "music.note", title: "Now playing", detail: "Artwork, waveform and controls", isOn: $model.showMedia)
+                ToggleRow(symbol: IslandTab.agents.symbol, title: "AI agents", detail: "\(model.agentChoice.names) at work", isOn: $model.showAgents)
+                ToggleRow(symbol: "phone", title: "Calls, microphone and camera", detail: "FaceTime, Zoom, Teams and more", isOn: $model.showCalls)
+                ToggleRow(symbol: "airpodspro", title: "AirPods and charging", detail: "Battery levels when they connect", isOn: $model.showDevices)
                 ToggleRow(symbol: "calendar", title: "Calendar", detail: "Events starting within 10 minutes", isOn: $model.showCalendar)
             } header: {
                 SettingsSectionTitle("Show in the island")
@@ -515,8 +513,8 @@ private struct IslandPage: View {
             }
             DisplaySection()
             Section {
-                ToggleRow(symbol: "sun.max", title: "Background glow",
-                          detail: "Color the open island: the cover's colors on Media, the agents' on Agents", isOn: $model.ambientGlow)
+                ToggleRow(symbol: "drop", title: "Tint from the cover",
+                          detail: "A faint tint of the cover's colour behind the open island's Media tab", isOn: $model.ambientGlow)
             } header: {
                 SettingsSectionTitle("Look")
             }
@@ -549,7 +547,7 @@ private struct DisplaySection: View {
             LabeledContent {
                 HStack(spacing: YBZ.Space.s2) {
                     if model.islandPlacement != nil {
-                        Button("Back to the Top") { model.islandPlacement = nil }.buttonStyle(.ybzGhost)
+                        Button("Back to the top") { model.islandPlacement = nil }.buttonStyle(.ybzGhost)
                     }
                     Button("Move…") { model.beginMovingIsland() }.buttonStyle(.ybzGhost)
                 }
@@ -623,7 +621,7 @@ private struct IslandPreview: View {
             RoundedRectangle(cornerRadius: YBZ.Radius.chip, style: .continuous)
                 .fill(YBZ.Glass.active)
                 .frame(width: YBZ.Space.s6, height: YBZ.Space.s6)
-                .overlay(Image(systemName: "music.note").font(.system(size: YBZ.Space.s3, weight: .bold)).foregroundStyle(YBZ.Palette.textPrimary))
+                .overlay(Image(systemName: "music.note").font(.system(size: YBZ.TextRole.caption.size, weight: .bold)).foregroundStyle(YBZ.Palette.textPrimary))
             Spacer()
             HStack(spacing: YBZ.Space.s2) {
                 AgentGlyph(kind: model.agentChoice.kinds[0], size: 11)
@@ -647,7 +645,7 @@ private struct MediaSettingsPage: View {
             Section { PageHeader(section: .media, detail: "Any app that plays audio or video shows up, with controls.") }
             Section {
                 ToggleRow(symbol: "play.circle", title: "Spotify and Music, always",
-                          detail: "Read them directly, so a paused Spotify stays one tap away while a video plays elsewhere",
+                          detail: "Read them directly, so a paused Spotify stays one click away while a video plays elsewhere",
                           isOn: $model.controlPlayers)
                 Text("macOS asks once for permission to talk to each app. LiveIsland never opens them on its own.")
                     .settingsDetail()
@@ -724,7 +722,7 @@ private struct AgentsSettingsPage: View {
             Section { PageHeader(section: .agents, detail: "Follow coding agents from the notch: who's working, who needs you, and how much is left.") }
             Section {
                 HStack(spacing: YBZ.Space.s3) {
-                    RowLabel(symbol: "sparkles", title: "Agents you use", detail: agentsDetail)
+                    RowLabel(symbol: IslandTab.agents.symbol, title: "Agents you use", detail: agentsDetail)
                     Spacer(minLength: YBZ.Space.s2)
                     AgentChoicePicker(selection: model.agentChoice) { model.chooseAgents($0) }
                 }
@@ -776,7 +774,7 @@ private struct AgentsSettingsPage: View {
                 VStack(alignment: .leading, spacing: YBZ.Space.s2) {
                     Text("Your status line has LiveIsland's lines from an earlier version, which don't say which session reported the limits. Update them so each account gets its own numbers.")
                         .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
-                    Button("Update My Status Line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
+                    Button("Update my status line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
                 }
             }
             if let limits = model.agents.claudeLimits {
@@ -807,8 +805,8 @@ private struct AgentsSettingsPage: View {
                     Text("Claude Code shares its usage limits, in percent, only with its status line. LiveIsland can add three lines to your status line script that pass them on; your script keeps working as before, and a copy of it is saved first.")
                         .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: YBZ.Space.s2) {
-                        Button("Add to My Status Line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
-                        Button("Copy the Lines") {
+                        Button("Add to my status line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
+                        Button("Copy the lines") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(ClaudeStatusLine.block, forType: .string)
                         }
@@ -877,8 +875,8 @@ private struct AboutPage: View {
                 .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: YBZ.Space.s2) {
-                Button("Open the Island") { model.expand() }.buttonStyle(.ybzPrimary)
-                Button("Island Settings") { model.openSettings(.island) }.buttonStyle(.ybzGhost)
+                Button("Open the island") { model.expand() }.buttonStyle(.ybzPrimary)
+                Button("Island settings") { model.openSettings(.island) }.buttonStyle(.ybzGhost)
             }
             Spacer(minLength: YBZ.Space.s6)
             VStack(alignment: .leading, spacing: YBZ.Space.s1) {
@@ -887,7 +885,7 @@ private struct AboutPage: View {
             }
             .settingsDetail()
         }
-        .frame(maxWidth: 400, alignment: .leading)
+        .frame(maxWidth: YBZ.Size.panel, alignment: .leading)
         .padding(.horizontal, YBZ.Space.s10)
         .padding(.top, YBZ.Space.s12)
         .padding(.bottom, YBZ.Space.s6)
@@ -913,8 +911,8 @@ private struct SoftwareUpdatePage: View {
                     }
                     HStack(spacing: YBZ.Space.s2) {
                         // After a failure the same button tries again, and the page is where to get it by hand.
-                        Button(isFailed ? "Try Again" : "Update Now") { Task { await updater.install() } }.buttonStyle(.ybzPrimary)
-                        Link(isFailed ? "Open Release Page" : "Release Notes", destination: release.page).buttonStyle(.ybzGhost)
+                        Button(isFailed ? "Try again" : "Update now") { Task { await updater.install() } }.buttonStyle(.ybzPrimary)
+                        Link(isFailed ? "Open release page" : "Release notes", destination: release.page).buttonStyle(.ybzGhost)
                         Spacer()
                         if release.size > 0 {
                             Text(ByteCountFormatter.string(fromByteCount: Int64(release.size), countStyle: .file))
@@ -985,7 +983,7 @@ private struct SoftwareUpdatePage: View {
             if updater.canCancel {
                 Button("Cancel") { updater.cancel() }.buttonStyle(.ybzGhost)
             } else if updater.availableRelease == nil {
-                Button("Check Now") { Task { await updater.check() } }
+                Button("Check now") { Task { await updater.check() } }
                     .buttonStyle(.ybzGhost)
                     .disabled(updater.isBusy)
             }
@@ -1075,7 +1073,7 @@ private struct SwitchingSetUpSection: View {
                     RowLabel(symbol: SettingsSection.accounts.symbol, title: "Switch \(model.agentChoice.names) accounts",
                              detail: "By hand from the island, or before one runs out. One click installs the switcher and adds the account you use now.")
                     Spacer(minLength: YBZ.Space.s2)
-                    Button("Set Up Account Switching") { model.openSettings(.accounts) }.buttonStyle(.ybzPrimary)
+                    Button("Set up account switching") { model.openSettings(.accounts) }.buttonStyle(.ybzPrimary)
                 }
             } header: {
                 SettingsSectionTitle("Accounts")
@@ -1103,7 +1101,7 @@ private struct AccountsShortcutSection: View {
 
     private func row(_ kind: AgentKind, tool: String, count: Int?, installed: Bool) -> some View {
         HStack(spacing: YBZ.Space.s3) {
-            AgentAvatar(kind: kind, state: .idle, size: 28)
+            AgentAvatar(kind: kind, state: .idle, size: YBZ.Space.s6 + YBZ.Space.s1)
             VStack(alignment: .leading, spacing: YBZ.Space.half) {
                 Text("\(kind.displayName) accounts").ybzText(.body).foregroundStyle(YBZ.Palette.textPrimary)
                 Text(installed ? "Switched by \(tool)" + (count.map { " · " + Spoken.count($0, "account", "accounts") } ?? "") : "Set up \(tool) to switch them")

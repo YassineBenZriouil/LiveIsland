@@ -49,12 +49,17 @@ struct IslandView: View {
                 if model.singWithMe.isOpen { model.closeLyrics() } else if !model.isExpanded { model.expand() }
             }
             .overlay {
-                // While it follows the pointer, an outline shows where it will land.
-                if moving { shape.stroke(YBZ.Palette.textTertiary, lineWidth: YBZ.Size.hairline) }
+                if moving {
+                    // While it follows the pointer, an outline shows where it will land.
+                    shape.stroke(YBZ.Palette.textTertiary, lineWidth: YBZ.Size.hairline)
+                } else if model.isExpanded || layout.isFloating {
+                    // YBZ sets a floating layer apart with a 1pt edge, never a shadow, so the
+                    // island isn't lost on a dark desktop. At the notch the top edge is the
+                    // screen's own, and stays clean.
+                    shape.stroke(YBZ.Glass.hairline, lineWidth: YBZ.Size.hairline)
+                        .mask(Rectangle().padding(.top, layout.isFloating ? 0 : YBZ.Size.hairline))
+                }
             }
-            // Floating, it needs a little shadow even closed, or it's lost on a dark desktop.
-            .shadow(color: .black.opacity(model.isExpanded ? 0.5 : (layout.isFloating ? 0.35 : 0)),
-                    radius: model.isExpanded ? 22 : 8, y: model.isExpanded ? 12 : 3)
             .offset(x: layout.horizontalOffset(expanded: model.isExpanded, active: primary != nil, height: model.expandedHeight))
         }
         .frame(width: IslandLayout.canvas.width, height: IslandLayout.canvas.height,
@@ -367,7 +372,7 @@ struct CompactIsland: View {
                 Button { model.joinMeeting(link.url) } label: {
                     // YBZ's primary action, sized to fit beside the notch: white on black.
                     Text("Join").ybzText(.tab)
-                        .padding(.horizontal, YBZ.Space.s3).frame(height: 20)
+                        .padding(.horizontal, YBZ.Space.s3).frame(height: YBZ.Space.s5)
                         .background(RoundedRectangle(cornerRadius: YBZ.Radius.control, style: .continuous)
                             .fill(YBZ.Palette.actionBackground))
                         .foregroundStyle(YBZ.Palette.actionText)

@@ -27,9 +27,10 @@ enum IslandTab: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .media: return "music.note"
-        case .agents: return "sparkles"
-        case .activity: return "square.grid.2x2.fill"
-        case .accounts: return "person.2.fill"
+        // Outline symbols, as YBZ draws icons; coding agents as code, never sparkles.
+        case .agents: return "curlybraces"
+        case .activity: return "square.grid.2x2"
+        case .accounts: return "person.2"
         }
     }
 }

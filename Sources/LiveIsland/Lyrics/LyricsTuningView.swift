@@ -24,11 +24,11 @@ struct LyricsTuningView: View {
                 Spacer()
                 CardIconButton(window: window, id: "tuning-close", symbol: "xmark", help: "Close", action: actions.close)
             }
-            slider("Text size", fraction(look.textScale, LyricsTypography.scaleRange), "\(Int((look.textScale * 100).rounded())) %") {
+            slider("Text size", fraction(look.textScale, LyricsTypography.scaleRange), "\(Int((look.textScale * 100).rounded()))%") {
                 sing.appearance.textScale = value($0, LyricsTypography.scaleRange, step: 0.05)
             }
             slider("Tint", look.tint, percent(look.tint, none: "None", full: "Full")) { sing.appearance.tint = $0 }
-            slider("Other lines", 1 - look.dimming, "\(Int((look.otherLinesOpacity * 100).rounded())) %") {
+            slider("Other lines", 1 - look.dimming, "\(Int((look.otherLinesOpacity * 100).rounded()))%") {
                 sing.appearance.dimming = 1 - $0
             }
             slider("Corners", fraction(look.cornerRadius, LyricsAppearance.cornerRange), "\(Int(look.cornerRadius)) pt") {
@@ -87,7 +87,7 @@ struct LyricsTuningView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 20)
+                            .frame(height: YBZ.Space.s5)
                             .background(isSelected ? YBZ.Glass.active : .clear, in: shape)
                             .overlay(shape.strokeBorder(isSelected ? YBZ.Glass.inputEdge : YBZ.Glass.hairline,
                                                         lineWidth: YBZ.Size.hairline))
@@ -113,7 +113,7 @@ struct LyricsTuningView: View {
     private func percent(_ value: Double, none: String? = nil, full: String? = nil) -> String {
         if let none, value < 0.01 { return none }
         if let full, value > 0.99 { return full }
-        return "\(Int((value * 100).rounded())) %"
+        return "\(Int((value * 100).rounded()))%"
     }
 }
 
@@ -123,7 +123,7 @@ private struct PanelGlass: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: YBZ.Radius.card, style: .continuous)
         if #available(macOS 26, *) {
-            content.glassEffect(Glass.regular.tint(Color(nsColor: LyricsSurface.neutralDark).opacity(0.4)), in: shape)
+            content.glassEffect(Glass.regular.tint(Color(nsColor: LyricsSurface.neutralDark).opacity(LyricsSurface.panelTint)), in: shape)
                 .overlay(shape.strokeBorder(YBZ.Glass.hairline, lineWidth: YBZ.Size.hairline))
         } else {
             content.background(.ultraThickMaterial, in: shape)

@@ -134,6 +134,10 @@ struct LyricsSurface: View {
     /// whatever the system's appearance.
     static let neutralDark = NSColor(hex: 0x111111)
     static let neutralLight = NSColor(hex: 0xF5F5F7)
+    /// How much of `neutralDark` tints the glass of the card's own controls (the tuning panel,
+    /// and a button's square before macOS 26), so white text and icons stay readable on any card.
+    static let panelTint = 0.4
+    static let buttonTint = 0.8
 
     private var tint: NSColor {
         switch look.background {
@@ -202,7 +206,7 @@ struct CardIconButton: View {
         let lit = hovered || isOn
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: YBZ.TextRole.micro.size, weight: .semibold))
                 .foregroundStyle(lit ? YBZ.Palette.iconActive : YBZ.Palette.textTertiary)
                 .frame(width: Self.size, height: Self.size)
                 .modifier(ButtonGlass(lit: lit))
@@ -227,7 +231,7 @@ private struct ButtonGlass: ViewModifier {
             content.glassEffect(Glass.regular.tint(lit ? YBZ.Glass.active : .clear).interactive(), in: shape)
                 .overlay(shape.strokeBorder(YBZ.Glass.hairline, lineWidth: YBZ.Size.hairline))
         } else {
-            content.background(shape.fill(Color(nsColor: LyricsSurface.neutralDark).opacity(0.8)))
+            content.background(shape.fill(Color(nsColor: LyricsSurface.neutralDark).opacity(LyricsSurface.buttonTint)))
                 .background(shape.fill(lit ? YBZ.Glass.active : .clear))
                 .overlay(shape.strokeBorder(lit ? YBZ.Glass.inputEdge : YBZ.Glass.hairline, lineWidth: YBZ.Size.hairline))
         }
@@ -453,7 +457,8 @@ struct LyricLineView: View {
         let fills = isCurrent && look.highlight == .fill && fill?.index == index && !line.isGap
         let bright = Color(look.resolvedCurrentColor)
         let opacity = look.highlight == .off || !synced ? 1 : (isCurrent && !fills ? 1 : look.otherLinesOpacity)
-        styled(Text(line.isGap ? "♪" : line.text), isCurrent: isCurrent)
+        // A gap between lines shows a note, as a symbol (never a Unicode character).
+        styled(line.isGap ? Text(Image(systemName: "music.note")) : Text(line.text), isCurrent: isCurrent)
             .foregroundStyle(bright.opacity(opacity))
             .overlay {
                 if fills, let fill {
@@ -571,8 +576,8 @@ struct SingWithMeOptIn: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: YBZ.Space.s2) {
-                Button("Not Now") { sing.close() }.buttonStyle(.ybzGhost)
-                Button("Turn On") { sing.isEnabled = true }.buttonStyle(.ybzPrimary)
+                Button("Not now") { sing.close() }.buttonStyle(.ybzGhost)
+                Button("Turn on") { sing.isEnabled = true }.buttonStyle(.ybzPrimary)
             }
             .padding(.top, YBZ.Space.s1)
         }

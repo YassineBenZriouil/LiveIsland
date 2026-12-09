@@ -97,7 +97,7 @@ struct UpdatesTests {
 
     @Test func noticesAReleaseWithoutAChecksum() throws {
         let release = try #require(ReleaseFeed.release(from: releaseJSON(assets: ["LiveIsland.zip"])))
-        #expect(release.checksum == nil, "it's still shown, but Update Now refuses it")
+        #expect(release.checksum == nil, "it's still shown, but Update now refuses it")
     }
 
     @Test func hashesAFileAPieceAtATime() throws {

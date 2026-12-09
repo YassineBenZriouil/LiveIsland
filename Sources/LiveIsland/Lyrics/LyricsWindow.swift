@@ -413,7 +413,8 @@ final class LyricsWindowController {
         if tuning != nil { closeTuning(); return }
         guard let panel else { return }
         let tuning = LyricsPanel()
-        tuning.hasShadow = true
+        // As the card: Liquid Glass has its own depth, and YBZ adds no shadow to it.
+        tuning.hasShadow = !LiquidGlass.isAvailable
         let view = LyricsTuningView(sing: sing, window: state, actions: LyricsTuningActions(
             choose: { [weak self] in self?.choose($0) },
             settings: { [weak self] in

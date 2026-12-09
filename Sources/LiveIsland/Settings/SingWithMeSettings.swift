@@ -10,24 +10,26 @@ struct SingWithMeSettings: View {
 
     var body: some View {
         Section {
-            ToggleRow(symbol: "music.mic", tint: YBZ.Palette.textMuted, title: "Sing With Me",
+            ToggleRow(symbol: "music.mic", title: "Sing With Me",
                       detail: "The lyrics of the song playing, in time with it, in a small card under the notch", isOn: $sing.isEnabled)
             Text("Lyrics come from LRCLIB (lrclib.net), a free lyrics database. To find them, LiveIsland sends it the song's title, artist, album and length, and nothing else, only while a song plays and you're looking at the Media tab or the lyrics. Each song is asked for once and kept on this Mac.")
                 .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button(sing.isOpen ? "Close Lyrics" : "Open Lyrics") { model.toggleLyrics() }
+                Button(sing.isOpen ? "Close lyrics" : "Open lyrics") { model.toggleLyrics() }
                     .buttonStyle(.ybzGhost)
                 Spacer()
                 Text("Or liveisland://lyrics").ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).textSelection(.enabled)
             }
         } header: {
-            Text("Sing With Me")
+            SettingsSectionTitle("Sing With Me")
         }
         if sing.isEnabled {
             let screen = LyricsScreen.current(for: model.islandDisplay)
-            Section("Preview") {
+            Section {
                 LyricsPreview(look: sing.appearance, size: screen.map { cardSize(on: $0) } ?? CGSize(width: 151, height: 68))
                     .frame(maxWidth: .infinity)
+            } header: {
+                SettingsSectionTitle("Preview")
             }
             background
             text
@@ -36,7 +38,7 @@ struct SingWithMeSettings: View {
             if let screen { size(on: screen) }
             timing
             Section {
-                Button("Reset to Default Look") { withAnimation(YBZ.Timing.layout) { sing.resetLook() } }
+                Button("Reset to the default look") { withAnimation(YBZ.Timing.layout) { sing.resetLook() } }
                     .buttonStyle(.ybzGhost)
                     .disabled(sing.appearance == .standard)
             }
@@ -50,11 +52,8 @@ struct SingWithMeSettings: View {
     // MARK: - Sections
 
     private var background: some View {
-        Section("Glass") {
-            Picker("Glass", selection: $sing.appearance.glass) {
-                ForEach(LyricsAppearance.GlassStyle.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
+        Section {
+            segmented("Glass", selection: $sing.appearance.glass, label: \.title)
             slider("Tint", value: $sing.appearance.tint, in: 0...1, label: percent(sing.appearance.tint, none: "None", full: "Full"))
             Picker("Tint colour", selection: $sing.appearance.background) {
                 ForEach(LyricsAppearance.Background.allCases) { Text($0.title).tag($0) }
@@ -68,16 +67,16 @@ struct SingWithMeSettings: View {
                  ? "Liquid Glass: frosted blurs what's behind the card, clear keeps it sharp. Clear glass with no tint leaves the words floating, with a soft shadow so they stay readable."
                  : "Frosted blurs what's behind the card, clear blurs it less. Liquid Glass comes with macOS 26.")
                 .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).fixedSize(horizontal: false, vertical: true)
+        } header: {
+            SettingsSectionTitle("Glass")
         }
     }
 
     private var text: some View {
-        Section("Words") {
+        Section {
             slider("Size", value: $sing.appearance.textScale, in: LyricsTypography.scaleRange, step: 0.1,
-                   label: "\(Int((sing.appearance.textScale * 100).rounded())) %")
-            Picker("Weight", selection: $sing.appearance.weight) {
-                ForEach(LyricsAppearance.Weight.allCases) { Text($0.title).tag($0) }
-            }
+                   label: "\(Int((sing.appearance.textScale * 100).rounded()))%")
+            segmented("Weight", selection: $sing.appearance.weight, label: \.title)
             Picker("Highlight", selection: $sing.appearance.highlight) {
                 ForEach(LyricsAppearance.Highlight.allCases) { Text($0.title).tag($0) }
             }
@@ -94,45 +93,44 @@ struct SingWithMeSettings: View {
                 }
             }
             slider("Other lines", value: Binding(get: { 1 - sing.appearance.dimming }, set: { sing.appearance.dimming = 1 - $0 }),
-                   in: 0...1, label: "\(Int((sing.appearance.otherLinesOpacity * 100).rounded())) % bright")
-            Picker("Align", selection: $sing.appearance.alignment) {
-                ForEach(LyricsAlignment.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            Picker("Lines shown", selection: $sing.appearance.lines) {
-                ForEach(LyricsLineCount.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
+                   in: 0...1, label: "\(Int((sing.appearance.otherLinesOpacity * 100).rounded()))% bright")
+            segmented("Align", selection: $sing.appearance.alignment, label: \.title)
+            segmented("Lines shown", selection: $sing.appearance.lines, label: \.title)
             Text("A small card shows fewer lines when more wouldn't be readable.")
                 .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted)
+        } header: {
+            SettingsSectionTitle("Words")
         }
     }
 
     private var shape: some View {
-        Section("Shape") {
+        Section {
             slider("Corners", value: $sing.appearance.cornerRadius, in: LyricsAppearance.cornerRange, step: 1,
                    label: "\(Int(sing.appearance.cornerRadius)) pt")
             Toggle("Shadow under the words", isOn: $sing.appearance.shadow)
+        } header: {
+            SettingsSectionTitle("Shape")
         }
     }
 
     private var motion: some View {
-        Section("Motion") {
-            Picker("New line", selection: $sing.appearance.lineAnimation) {
-                ForEach(LyricsAppearance.LineAnimation.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
+        Section {
+            segmented("New line", selection: $sing.appearance.lineAnimation, label: \.title)
             Text("With Reduce Motion on (System Settings › Accessibility › Display), lines only fade.")
                 .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted)
+        } header: {
+            SettingsSectionTitle("Motion")
         }
     }
 
     private var timing: some View {
-        Section("Timing") {
+        Section {
             slider("Words", value: Binding(get: { sing.offset }, set: { sing.offset = LyricsOffset.stepped($0, by: 0) }),
                    in: LyricsOffset.range, step: LyricsOffset.step, label: LyricsOffset.label(sing.offset))
             Text("If the words run ahead of the song or behind it, move them by a tenth of a second at a time.")
                 .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted)
+        } header: {
+            SettingsSectionTitle("Timing")
         }
     }
 
@@ -157,8 +155,13 @@ struct SingWithMeSettings: View {
                         get: { sing.sizeInPercent ? Double((value / whole * 100).rounded()) : Double(value.rounded()) },
                         set: { set(sing.sizeInPercent ? CGFloat($0) / 100 * whole : CGFloat($0)) }), format: .number)
                         .labelsHidden()
+                        .textFieldStyle(.plain)
+                        .ybzText(.body, numbers: true)
+                        .foregroundStyle(YBZ.Palette.textPrimary)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 70)
+                        .padding(.horizontal, YBZ.Space.s2)
+                        .frame(width: 70, height: YBZ.Space.s6 + YBZ.Space.s1)
+                        .ybzField()
                     Text(sing.sizeInPercent ? "%" : "pt").ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted)
                         .frame(width: 20, alignment: .leading)
                 }
@@ -180,11 +183,10 @@ struct SingWithMeSettings: View {
             field("Height", value: frame.height, least: LyricsGeometry.minimumSize.height, whole: bounds.height) {
                 apply(width: frame.width, height: $0)
             }
-            Picker("Units", selection: $sing.sizeInPercent) {
-                Text("Points").tag(false)
-                Text("% of the screen").tag(true)
+            LabeledContent("Units") {
+                YBZSegmentedPicker("Units", selection: $sing.sizeInPercent,
+                                   options: [(value: false, label: "Points"), (value: true, label: "% of the screen")])
             }
-            .pickerStyle(.segmented)
             Picker("Position", selection: $sing.appearance.position) {
                 ForEach(LyricsPosition.allCases) { Text($0.title).tag($0) }
             }
@@ -192,7 +194,7 @@ struct SingWithMeSettings: View {
                 Text("Drag any edge or corner of the card to resize it, and drag the card to move it. Sizes are kept for each display.")
                     .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button("Reset Size") {
+                Button("Reset size") {
                     sing.resetSize(for: screen.id)
                     sing.appearance.position = .underNotch
                 }
@@ -220,7 +222,16 @@ struct SingWithMeSettings: View {
     private func percent(_ value: Double, none: String? = nil, full: String? = nil) -> String {
         if let none, value < 0.01 { return none }
         if let full, value > 0.99 { return full }
-        return "\(Int((value * 100).rounded())) %"
+        return "\(Int((value * 100).rounded()))%"
+    }
+
+    /// A setting with 2 to 5 short options, as YBZ's segmented control in a form row.
+    private func segmented<Value: Hashable & CaseIterable & Identifiable>(
+        _ title: String, selection: Binding<Value>, label: @escaping (Value) -> String
+    ) -> some View where Value.AllCases: RandomAccessCollection {
+        LabeledContent(title) {
+            YBZSegmentedPicker(title, selection: selection, label: label)
+        }
     }
 }
 

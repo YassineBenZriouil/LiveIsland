@@ -74,8 +74,12 @@ extension YBZ {
         static let hover = translucent(dark: 0.06, light: 0.04)
         /// `state-active`: the selected tab, the pressed row.
         static let active = translucent(dark: 0.12, light: 0.07)
-        /// A well inside glass (`bg-recessed`): progress tracks, fields.
-        static let recessed = Color.black.opacity(0.28)
+        /// A well inside glass (`bg-recessed`): progress tracks, segmented tracks, fields. A
+        /// step darker than the glass in both appearances: deep on dark glass, a faint grey on
+        /// light (a heavy dark well on light glass would read as a filled control).
+        static let recessed = Color(nsColor: NSColor(name: nil) { appearance in
+            NSColor.black.withAlphaComponent(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? 0.28 : 0.05)
+        })
         /// How strongly the album artwork may tint glass: enough to feel the song, never a colour.
         static let artworkTint = 0.16
 
@@ -187,9 +191,25 @@ extension YBZ {
         static let iconSmall: CGFloat = 14
         static let iconButton: CGFloat = 16
         static let iconMedium: CGFloat = 18
+        /// A disclosure or select chevron: YBZ draws it 12 to 16; 12 beside caption text.
+        static let chevron: CGFloat = 12
         static let control: CGFloat = 40
         static let progress: CGFloat = 6
         static let hairline: CGFloat = 1
+        /// The segmented track's inset around its pill (`component.tab.track-padding`).
+        static let trackPadding: CGFloat = 3
+        /// A status dot: a badge on a tab, "in use", a running loop.
+        static let dot: CGFloat = 6
+        /// A panel's content width (`spacing.panel`): never full-bleed.
+        static let panel: CGFloat = 400
+    }
+
+    /// YBZ's state opacities: a primary button's hover and press, and anything disabled or
+    /// set aside. Never a way to fake a grey: text and icons use the palette's greys.
+    enum Opacity {
+        static let hover = 0.85
+        static let pressed = 0.65
+        static let disabled = 0.4
     }
 
     /// YBZ's durations. UI state changes take 300 ms at most and never bounce. The island's own
@@ -272,7 +292,7 @@ private struct YBZButtonBody: View {
                 .padding(.horizontal, YBZ.Space.s4)
                 .padding(.vertical, YBZ.Space.s2)
                 .background(isEnabled ? YBZ.Palette.actionBackground : YBZ.Palette.textDisabled, in: shape)
-                .opacity(configuration.isPressed ? 0.65 : hover.isHovering ? 0.85 : 1)
+                .opacity(configuration.isPressed ? YBZ.Opacity.pressed : hover.isHovering ? YBZ.Opacity.hover : 1)
         case .ghost, .destructive:
             let shape = RoundedRectangle(cornerRadius: YBZ.Radius.tab, style: .continuous)
             let destructive = kind == .destructive
@@ -375,10 +395,10 @@ struct YBZToggleStyle: ToggleStyle {
             configuration.label
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                segment("On", selected: configuration.isOn) { configuration.isOn = true }
-                segment("Off", selected: !configuration.isOn) { configuration.isOn = false }
+                YBZSegment(title: "On", selected: configuration.isOn) { configuration.isOn = true }
+                YBZSegment(title: "Off", selected: !configuration.isOn) { configuration.isOn = false }
             }
-            .padding(3)
+            .padding(YBZ.Size.trackPadding)
             .ybzInset(radius: YBZ.Radius.control, recessed: true)
             .fixedSize()
         }
@@ -386,13 +406,11 @@ struct YBZToggleStyle: ToggleStyle {
             Toggle(isOn: configuration.$isOn) { configuration.label }
         }
     }
-
-    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        YBZToggleSegment(title: title, selected: selected, action: action)
-    }
 }
 
-private struct YBZToggleSegment: View {
+/// One option of a YBZ segmented control: muted words, secondary under the pointer, the
+/// chosen one white on the active pill. Shared by the On | Off toggle and `YBZSegmentedPicker`.
+private struct YBZSegment: View {
     let title: String
     let selected: Bool
     let action: () -> Void
@@ -420,6 +438,57 @@ private struct YBZToggleSegment: View {
 
 extension ToggleStyle where Self == YBZToggleStyle {
     static var ybz: YBZToggleStyle { YBZToggleStyle() }
+}
+
+/// YBZ's segmented control for 2 to 5 short options (a setting's value, a mode): every option
+/// in words on a recessed track, the chosen one on the active pill. Used instead of SwiftUI's
+/// `.segmented` picker, which draws the system's own control. VoiceOver meets a plain picker.
+struct YBZSegmentedPicker<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [(value: Value, label: String)]
+
+    init(_ title: String, selection: Binding<Value>, options: [(value: Value, label: String)]) {
+        self.title = title
+        _selection = selection
+        self.options = options
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
+                YBZSegment(title: option.label, selected: option.value == selection) { selection = option.value }
+            }
+        }
+        .padding(YBZ.Size.trackPadding)
+        .ybzInset(radius: YBZ.Radius.control, recessed: true)
+        .fixedSize()
+        .accessibilityRepresentation {
+            Picker(title, selection: $selection) {
+                ForEach(options.indices, id: \.self) { index in
+                    Text(options[index].label).tag(options[index].value)
+                }
+            }
+        }
+    }
+}
+
+extension YBZSegmentedPicker where Value: CaseIterable & Identifiable, Value.AllCases: RandomAccessCollection {
+    /// Every case of `Value`, named by `label`.
+    init(_ title: String, selection: Binding<Value>, label: (Value) -> String) {
+        self.init(title, selection: selection, options: Value.allCases.map { (value: $0, label: label($0)) })
+    }
+}
+
+extension View {
+    /// A YBZ text field's ground: recessed, with the input edge, 10pt corners. Pair it with
+    /// `.textFieldStyle(.plain)` so the system's own bezel doesn't draw too.
+    func ybzField() -> some View {
+        let shape = RoundedRectangle(cornerRadius: YBZ.Radius.control, style: .continuous)
+        return background(YBZ.Palette.bgRecessed, in: shape)
+            .overlay(shape.strokeBorder(YBZ.Palette.borderInput, lineWidth: YBZ.Size.hairline))
+    }
 }
 
 // MARK: - Hex

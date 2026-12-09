@@ -18,7 +18,7 @@ final class Updater: ObservableObject {
         /// With how far it has come, once the first bytes arrive.
         case downloading(AppRelease, DownloadProgress?)
         case installing(AppRelease)
-        /// The release stays when an install fails, so Update Now can try again and its page
+        /// The release stays when an install fails, so Update now can try again and its page
         /// is still a click away.
         case failed(String, release: AppRelease?)
     }

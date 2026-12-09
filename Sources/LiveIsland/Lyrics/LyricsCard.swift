@@ -19,19 +19,20 @@ struct SingWithMeCard: View {
             CardFace(sing: sing, accent: accent, open: open)
                 .redacted(reason: hidesDetails ? .privacy : [])
                 .frame(minWidth: 90, maxWidth: 220)
-                .frame(height: 26)
+                .frame(height: YBZ.Space.s6)
                 .layoutPriority(-1)
                 .transition(.opacity)
         } else {
             let shape = RoundedRectangle(cornerRadius: YBZ.Radius.tab, style: .continuous)
             Button(action: open) {
                 HStack(spacing: YBZ.Space.s1) {
-                    Image(systemName: "music.mic").font(.system(size: 10, weight: .semibold))
-                    Text("Sing With Me").ybzText(.caption).lineLimit(1)
+                    Image(systemName: "music.mic")
+                    Text("Sing With Me").lineLimit(1)
                 }
+                .ybzText(.caption)
                 .foregroundStyle(YBZ.Palette.textSecondary)
                 .padding(.horizontal, YBZ.Space.s2)
-                .frame(height: 24)
+                .frame(height: YBZ.Space.s6)
                 .background(YBZ.Glass.hover, in: shape)
                 .overlay(shape.strokeBorder(YBZ.Glass.inputEdge, lineWidth: YBZ.Size.hairline))
                 .contentShape(shape)
@@ -53,18 +54,20 @@ private struct CardFace: View {
     let open: () -> Void
 
     var body: some View {
-        let text = sing.teaser ?? "♪"
+        // Between lines (or before the first) there are no words to show: a note, drawn as a
+        // symbol, never a Unicode character.
+        let text = sing.teaser ?? ""
         let fade = LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.16),
                                           .init(color: .black, location: 0.84), .init(color: .clear, location: 1)],
                                   startPoint: .leading, endPoint: .trailing)
         Button(action: open) {
             HStack(spacing: YBZ.Space.s2) {
                 Image(systemName: sing.isOpen ? "quote.bubble.fill" : "quote.bubble")
-                    .font(.system(size: 11, weight: .semibold))
+                    .ybzText(.caption)
                     .foregroundStyle(sing.isOpen ? YBZ.Palette.iconActive : YBZ.Palette.textTertiary)
-                    .frame(width: 22, height: 22)
+                    .frame(width: YBZ.Space.s5, height: YBZ.Space.s5)
                     .background(YBZ.Glass.active, in: RoundedRectangle(cornerRadius: YBZ.Radius.tab, style: .continuous))
-                Text(text)
+                (text.isEmpty ? Text(Image(systemName: "music.note")) : Text(text))
                     .ybzText(.caption)
                     .foregroundStyle(YBZ.Palette.textPrimary)
                     .lineLimit(1)
@@ -80,13 +83,11 @@ private struct CardFace: View {
             .padding(.trailing, YBZ.Space.s4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                // Blurred glass that gives way to nothing at both ends; the cover's colour
-                // tints it no more than YBZ allows.
+                // Blurred glass that gives way to nothing at both ends (the fade is only a
+                // mask); the cover's colour tints it, flat, no more than YBZ allows.
                 ZStack {
                     Rectangle().fill(.ultraThinMaterial)
-                    LinearGradient(colors: [accent.opacity(YBZ.Glass.artworkTint), YBZ.Glass.hover,
-                                            accent.opacity(YBZ.Glass.artworkTint)],
-                                   startPoint: .leading, endPoint: .trailing)
+                    Rectangle().fill(accent.opacity(YBZ.Glass.artworkTint))
                 }
                 .mask(fade)
             }

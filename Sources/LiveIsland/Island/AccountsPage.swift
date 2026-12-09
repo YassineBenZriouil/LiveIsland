@@ -45,7 +45,7 @@ struct AccountsPage: View {
                         .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).multilineTextAlignment(.center)
                     if model.hasNoSwitcher {
                         Button { model.openSettings(.accounts) } label: {
-                            Label("Set Up Account Switching", systemImage: "arrow.left.arrow.right")
+                            Label("Set up account switching", systemImage: "arrow.left.arrow.right")
                         }
                         .buttonStyle(.ybzPrimary)
                         .padding(.top, YBZ.Space.s1)
@@ -98,7 +98,7 @@ private struct KindPicker: View {
                 KindSegment(kind: kind)
             }
         }
-        .padding(YBZ.Space.half)
+        .padding(YBZ.Size.trackPadding)
         .ybzInset(radius: YBZ.Radius.control, recessed: true)
     }
 }
@@ -151,7 +151,7 @@ private struct AutoChip: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: YBZ.Radius.chip, style: .continuous)
         HStack(spacing: YBZ.Space.s1) {
-            Circle().fill(running ? YBZ.Palette.textPrimary : YBZ.Palette.textGhost).frame(width: 6, height: 6)
+            Circle().fill(running ? YBZ.Palette.textPrimary : YBZ.Palette.textGhost).frame(width: YBZ.Size.dot, height: YBZ.Size.dot)
             Text(isOn ? "Auto" : "Auto off").ybzText(.caption)
         }
         .padding(.horizontal, YBZ.Space.s2)
@@ -183,7 +183,7 @@ private struct ClaudeSwapHeader: View {
                     AutoChip(isOn: swap.autoSwitch, running: running)
                 }
                 .buttonStyle(PressableStyle())
-                .help(swap.autoSwitch ? "claude-swap switches before an account runs out. Tap to turn off." : "Let claude-swap switch before an account runs out")
+                .help(swap.autoSwitch ? "claude-swap switches before an account runs out. Click to turn off." : "Let claude-swap switch before an account runs out")
                 .accessibilityLabel("Automatic switching")
                 .accessibilityValue(swap.autoSwitch ? (running ? "On, running" : "On") : "Off")
                 Button { model.openSettings(.accounts, anchor: "claude/console") } label: {
@@ -226,7 +226,7 @@ private struct CodexSwapHeader: View {
                     AutoChip(isOn: swap.autoSwitch, running: running)
                 }
                 .buttonStyle(PressableStyle())
-                .help(swap.autoSwitch ? "ccswap switches Codex before an account runs out. Tap to turn off." : "Let ccswap switch Codex before an account runs out")
+                .help(swap.autoSwitch ? "ccswap switches Codex before an account runs out. Click to turn off." : "Let ccswap switch Codex before an account runs out")
                 .accessibilityLabel("Automatic switching for Codex")
                 .accessibilityValue(swap.autoSwitch ? (running ? "On, running" : "On") : "Off")
                 Button { model.openSettings(.accounts, anchor: "codex/console") } label: {
@@ -307,7 +307,11 @@ private struct AccountRow: View {
         } else if account.switcher != nil {
             // The best account's Switch is the page's primary action; the others are ghost.
             Button { model.switchAccount(account) } label: {
-                Text(isBest ? "Switch ★" : "Switch")
+                // The best account's mark is an outline star symbol, not a Unicode one.
+                HStack(spacing: YBZ.Space.s1) {
+                    Text("Switch")
+                    if isBest { Image(systemName: "star") }
+                }
             }
             .buttonStyle(YBZButtonStyle(kind: isBest ? .primary : .ghost))
             .disabled(model.accountsState.switching != nil)
@@ -334,7 +338,7 @@ struct LimitMeter: View {
             HStack(spacing: YBZ.Space.s1) {
                 Text(label).ybzText(.micro).foregroundStyle(YBZ.Palette.textMuted)
                 Spacer(minLength: 0)
-                Text(used.map { "\(Int($0.rounded()))%" } ?? "—").ybzText(.caption, numbers: true)
+                Text(used.map { "\(Int($0.rounded()))%" } ?? "–").ybzText(.caption, numbers: true)
                     .foregroundStyle(exhausted ? YBZ.Palette.errorText : YBZ.Palette.textPrimary)
             }
             YBZProgressBar(value: (used ?? 0) / 100, isError: exhausted)

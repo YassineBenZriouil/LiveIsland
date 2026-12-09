@@ -76,7 +76,7 @@ final class Diagnostics: ObservableObject {
             path.map { "\(name) at \(Self.tilde($0))" }
         }
         if found.isEmpty {
-            return Row(id: "installer", title: "uv or pipx", detail: "Neither is installed. Install and Set Up installs uv first, from docs.astral.sh/uv.", state: .info)
+            return Row(id: "installer", title: "uv or pipx", detail: "Neither is installed. Install and set up installs uv first, from docs.astral.sh/uv.", state: .info)
         }
         return Row(id: "installer", title: "uv or pipx", detail: found.joined(separator: " · "), state: .good)
     }
@@ -88,7 +88,7 @@ final class Diagnostics: ObservableObject {
 
     private func claudeRow() -> Row {
         guard let claude = ClaudeCLI.executable else {
-            return Row(id: "claude", title: "Claude Code", detail: "claude isn't in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin, so Sign In… can't open its sign-in.", state: .warning)
+            return Row(id: "claude", title: "Claude Code", detail: "claude isn't in ~/.local/bin, /opt/homebrew/bin or /usr/local/bin, so Sign in… can't open its sign-in.", state: .warning)
         }
         return Row(id: "claude", title: "Claude Code", detail: Self.tilde(claude), state: .good)
     }
@@ -179,7 +179,7 @@ struct DiagnosticsCard: View {
                         YBZBadge(text: "\(warnings) to look at")
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: YBZ.Space.s3, weight: .semibold))
+                    Image(systemName: "chevron.right").font(.system(size: YBZ.Size.chevron, weight: .semibold))
                         .foregroundStyle(YBZ.Palette.iconInactive)
                         .rotationEffect(.degrees(diagnostics.isExpanded ? 90 : 0))
                 }
@@ -198,7 +198,7 @@ struct DiagnosticsCard: View {
                 ForEach(diagnostics.rows) { row in
                     HStack(alignment: .firstTextBaseline, spacing: YBZ.Space.s2) {
                         Image(systemName: symbol(row.state)).foregroundStyle(color(row.state))
-                            .font(.system(size: YBZ.Space.s3, weight: .medium))
+                            .font(.system(size: YBZ.TextRole.caption.size, weight: .medium))
                             .frame(width: YBZ.Size.iconSmall)
                         Text(row.title).ybzText(.tab)
                             .foregroundStyle(row.state == .warning ? YBZ.Palette.textPrimary : YBZ.Palette.textSecondary)
@@ -209,7 +209,7 @@ struct DiagnosticsCard: View {
                     }
                 }
                 HStack(spacing: YBZ.Space.s2) {
-                    Button("Check Again") { diagnostics.check(claude: claude, codex: codex, choice: choice) }
+                    Button("Check again") { diagnostics.check(claude: claude, codex: codex, choice: choice) }
                         .disabled(diagnostics.isChecking)
                     Button("Copy") {
                         NSPasteboard.general.clearContents()

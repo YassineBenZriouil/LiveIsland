@@ -267,7 +267,7 @@ private struct StatusCard<Tool: SwapTool>: View {
                 SwiftUI.Menu {
                     // Runs the update whether or not a newer version was announced: it says
                     // in the console what it found.
-                    Button("Check for Updates") {
+                    Button("Check for updates") {
                         navigation.accountsTab = .console
                         Task { await tool.upgrade() }
                     }
@@ -363,10 +363,10 @@ private struct SetUpCard<Tool: SwapTool>: View {
                           detail: PythonTools.installer == nil ? "The installer for Python tools, from docs.astral.sh/uv, into ~/.local/bin" : "It installs \(info.name)")
                 SetUpStep(state: toolState, title: "Install \(info.name)", detail: "MIT, from \(info.repository.replacingOccurrences(of: "https://", with: ""))")
                 SetUpStep(state: accountState, title: signedIn.map { "Add \($0)" } ?? "Add your account",
-                          detail: signedIn != nil ? "The account \(kind.displayName) uses now" : "Sign in to \(kind.displayName) first, or add accounts afterwards with Sign In…")
+                          detail: signedIn != nil ? "The account \(kind.displayName) uses now" : "Sign in to \(kind.displayName) first, or add accounts afterwards with Sign in…")
             }
             HStack(spacing: YBZ.Space.s3) {
-                Button(lastFailed ? "Try Again" : "Install and Set Up") { Task { await tool.install() } }
+                Button(lastFailed ? "Try again" : "Install and set up") { Task { await tool.install() } }
                     .buttonStyle(.ybzPrimary)
                     .disabled(tool.busy != nil)
                 if let busy = tool.busy {
@@ -468,7 +468,7 @@ private struct TabStrip: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3) // YBZ's segmented track padding.
+        .padding(YBZ.Size.trackPadding)
         .ybzInset(radius: YBZ.Radius.control)
         .animation(YBZ.Timing.reduced(YBZ.Timing.tab, reduceMotion), value: selection)
     }
@@ -501,7 +501,7 @@ private struct ProviderSwitch: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3) // YBZ's segmented track padding.
+        .padding(YBZ.Size.trackPadding)
         .ybzInset(radius: YBZ.Radius.control)
         .fixedSize()
     }
@@ -549,7 +549,13 @@ private struct AccountCard<Menu: View>: View {
                 if isActive {
                     Label("In use", systemImage: "checkmark.circle.fill").ybzText(.tab).foregroundStyle(YBZ.Palette.textPrimary)
                 } else {
-                    Button(isBest ? "Switch ★" : "Switch", action: onSwitch)
+                    // The best account's mark is an outline star symbol, not a Unicode one.
+                    Button(action: onSwitch) {
+                        HStack(spacing: YBZ.Space.s1) {
+                            Text("Switch")
+                            if isBest { Image(systemName: "star") }
+                        }
+                    }
                         .buttonStyle(YBZButtonStyle(kind: isBest ? .primary : .ghost))
                         .disabled(busy)
                         .help(isBest ? "The account with the most room" : "Use this account")
@@ -594,7 +600,7 @@ struct UsageBar: View {
             }
             // Red only once the limit has actually run out, never for "almost".
             YBZProgressBar(value: (used ?? 0) / 100, isError: (used ?? 0) >= 100)
-            Text(window?.resetsAt.map { "resets \(TaskTime.short($0))" } ?? (used == nil ? "not read yet" : " "))
+            Text(window?.resetsAt.map { "resets \(TaskTime.short($0))" } ?? (used == nil ? "not seen yet" : " "))
                 .ybzText(.caption, numbers: true).foregroundStyle(YBZ.Palette.textMuted).lineLimit(1)
         }
         .frame(maxWidth: .infinity)
@@ -614,9 +620,9 @@ private struct AddAccountCard<Tool: SwapTool>: View {
                     .foregroundStyle(YBZ.Palette.textPrimary)
                     .padding(.horizontal, YBZ.Space.s3)
                     .frame(height: YBZ.Space.s8)
-                    .modifier(FieldWell())
+                    .ybzField()
                     .onSubmit { tool.addAccount() }
-                Button("Sign In…") { tool.addAccount() }
+                Button("Sign in…") { tool.addAccount() }
                     .buttonStyle(.ybzPrimary)
                     .disabled(tool.newAccountName.trimmingCharacters(in: .whitespaces).isEmpty || tool.adding != nil)
             }
@@ -657,7 +663,7 @@ private struct AddAccountCard<Tool: SwapTool>: View {
     }
 }
 
-/// How the last sign-in ended, read from the console's notes, shown under Sign In… for a few
+/// How the last sign-in ended, read from the console's notes, shown under Sign in… for a few
 /// minutes: "Added Work to claude-swap.", a failure, or the person's own Cancel.
 struct SignInOutcome {
     let text: String
@@ -788,7 +794,7 @@ private struct ClaudeCards: View {
     }
 
     @ViewBuilder private func menu(_ account: ClaudeSwapAccount, count: Int) -> some View {
-        Button(account.isDisabled ? "Back in Automatic Rotation" : "Keep Out of Automatic Rotation") {
+        Button(account.isDisabled ? "Back in automatic rotation" : "Keep out of automatic rotation") {
             Task { await swap.setEnabled(account.number, account.isDisabled) }
         }
         Button("Rename…") {
@@ -796,14 +802,14 @@ private struct ClaudeCards: View {
                 Task { await swap.setAlias(account.number, name) }
             }
         }
-        Button("Switch Point…") {
+        Button("Switch point…") {
             if let value = Prompt.text(title: "Switch away from account \(account.number) at", message: "Percent of its limit (50–99.9). Empty uses the default.", value: account.threshold.map { String(Int($0)) } ?? "") {
                 Task { await swap.setThreshold(account.number, value) }
             }
         }
         Divider()
-        Button("Move Up") { Task { await swap.move(account.number, to: account.number - 1) } }.disabled(account.number <= 1)
-        Button("Move Down") { Task { await swap.move(account.number, to: account.number + 1) } }.disabled(account.number >= count)
+        Button("Move up") { Task { await swap.move(account.number, to: account.number - 1) } }.disabled(account.number <= 1)
+        Button("Move down") { Task { await swap.move(account.number, to: account.number + 1) } }.disabled(account.number >= count)
         Divider()
         Button("Remove from claude-swap…", role: .destructive) {
             if Prompt.confirm(title: "Remove account \(account.number) (\(account.email)) from claude-swap?",
@@ -833,7 +839,7 @@ private struct CodexCards: View {
                             busy: swap.busy != nil,
                             onSwitch: { Task { await swap.switchTo(account.number) } }) {
                     if let banked = account.bankedResets, banked > 0 {
-                        Button("Redeem a Banked Reset (\(banked) left)…") {
+                        Button("Redeem a banked reset (\(banked) left)…") {
                             if Prompt.confirm(title: "Redeem one of \(account.email)'s banked resets?",
                                               message: "OpenAI resets this account's limits now and uses up one of its \(banked) banked resets.", button: "Redeem") {
                                 Task { await swap.redeemReset(account.number) }
@@ -994,7 +1000,8 @@ private struct ConsoleTab<Tool: SwapTool, Actions: View>: View {
                 Toggle(isOn: $tool.showChecks) {
                     Text("Show every check").ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary)
                 }
-                .toggleStyle(.checkbox)
+                .toggleStyle(.ybz)
+                .fixedSize()
                 Spacer()
                 actions
                 Button("Copy") {
@@ -1033,7 +1040,7 @@ private struct ConsoleTab<Tool: SwapTool, Actions: View>: View {
                 YBZDivider()
                 HStack(spacing: YBZ.Space.s2) {
                     Text(tool.info.prompt).ybzText(.code).fontWeight(.semibold).foregroundStyle(YBZ.Palette.textPrimary)
-                    Image(systemName: "chevron.right").font(.system(size: YBZ.Space.s3, weight: .semibold)).foregroundStyle(YBZ.Palette.iconInactive)
+                    Image(systemName: "chevron.right").font(.system(size: YBZ.Size.chevron, weight: .semibold)).foregroundStyle(YBZ.Palette.iconInactive)
                     TextField("", text: $tool.consoleInput, prompt: Text(tool.info.consoleHint).foregroundStyle(YBZ.Palette.textDisabled))
                         .labelsHidden()
                         .textFieldStyle(.plain)
@@ -1131,16 +1138,6 @@ struct ConsoleWell: ViewModifier {
     }
 }
 
-/// A YBZ text field's ground: recessed, with the input edge.
-private struct FieldWell: ViewModifier {
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: YBZ.Radius.control, style: .continuous)
-        content
-            .background(YBZ.Palette.bgRecessed, in: shape)
-            .overlay(shape.strokeBorder(YBZ.Palette.borderInput, lineWidth: YBZ.Size.hairline))
-    }
-}
-
 /// Small native prompts: SwiftUI's own state needs Xcode's plugins here.
 enum Prompt {
     static func text(title: String, message: String, value: String) -> String? {
@@ -1150,7 +1147,7 @@ enum Prompt {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
         field.stringValue = value
         alert.accessoryView = field
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
         alert.window.initialFirstResponder = field
         return alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil
