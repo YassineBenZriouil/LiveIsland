@@ -339,7 +339,9 @@ private struct MediaPage: View {
                     PlayerSwitcher()
                     SingWithMeCard(sing: model.singWithMe, accent: accent,
                                    hidesDetails: model.hidesDetails) { model.toggleLyrics() }
-                    Spacer(minLength: 0)
+                    // Below the card's priority: the card takes the slack (up to its 220 pt)
+                    // before the gap does, and still gives way first to the players and volume.
+                    Spacer(minLength: 0).layoutPriority(-2)
                     VolumeRow()
                 }
                 .frame(height: YBZ.Space.s8)
@@ -640,8 +642,9 @@ private struct VolumeRow: View {
                 }
                 // The whole name when there's room ("MacBook Pro Speakers"); only a very long
                 // one is shortened.
-                OutputPicker(output: output)
-                    .frame(maxWidth: 220, alignment: .leading)
+                // Capped, not stretched: a plain `.frame(maxWidth:)` would take 220 pt even
+                // for "AirPods Pro" and starve Sing With Me's card beside it.
+                UpToWidth(220) { OutputPicker(output: output) }
                     .layoutPriority(1)
             }
         }
@@ -652,6 +655,26 @@ private struct VolumeRow: View {
         return output.volume < 0.34 ? "speaker.wave.1.fill" : output.volume < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
     }
 
+}
+
+/// Its content at its natural width, never more than `limit` nor than it's offered: it doesn't
+/// take room it has no use for, the way a flexible frame would.
+private struct UpToWidth: Layout {
+    let limit: CGFloat
+
+    init(_ limit: CGFloat) { self.limit = limit }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let natural = content.sizeThatFits(.unspecified).width
+        let width = min(natural, limit, proposal.width ?? .infinity)
+        return content.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
 }
 
 /// The output's name, which opens a menu of the other outputs (AirPods, speakers, a display)
@@ -1081,18 +1104,38 @@ private struct ProviderTitle: View {
         HStack(spacing: YBZ.Space.s2) {
             Image(systemName: AgentAvatar.symbol(kind)).ybzText(.caption).foregroundStyle(YBZ.Palette.textSecondary)
                 .accessibilityHidden(true)
-            Text(kind.displayName).ybzText(.tab).accessibilityAddTraits(.isHeader)
+            // The agent's name never gives way: the forecast and the detail do.
+            Text(kind.displayName).ybzText(.tab).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             if let runsOut {
-                // A forecast, not an error: white beside the muted detail, never red.
-                Text("Runs out \(TaskTime.short(runsOut))").ybzText(.caption, numbers: true)
-                    .foregroundStyle(YBZ.Palette.textPrimary)
-                    .lineLimit(1).fixedSize().help("At this pace, its limit runs out before it resets")
-            }
-            if let detail {
-                Text(detail).ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).lineLimit(1).privacySensitive()
+                // The card is narrow: the forecast in words with the detail, then without it,
+                // then only an hourglass and the time.
+                let time = TaskTime.short(runsOut)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: YBZ.Space.s2) {
+                        forecast(Text("Runs out \(time)"))
+                        if let detail { detailText(detail) }
+                    }
+                    forecast(Text("Runs out \(time)"))
+                    forecast(Text("\(Image(systemName: "hourglass")) \(time)"))
+                }
+                .layoutPriority(1)
+                .help("At this pace, its limit runs out before it resets")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Runs out \(time)")
+            } else if let detail {
+                detailText(detail)
             }
         }
+    }
+
+    /// A forecast, not an error: white beside the muted detail, never red.
+    private func forecast(_ text: Text) -> some View {
+        text.ybzText(.caption, numbers: true).foregroundStyle(YBZ.Palette.textPrimary).lineLimit(1)
+    }
+
+    private func detailText(_ detail: String) -> some View {
+        Text(detail).ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).lineLimit(1).privacySensitive()
     }
 }
 

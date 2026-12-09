@@ -70,36 +70,15 @@ Every change to `LiveIslandCore` needs tests, with fixtures shaped like real tra
 
 ## Demo media
 
-`demo/icon.png` comes from `./scripts/MAKE-ICON.sh`; never edit it by hand. The rest of `demo/` holds the README's screenshots, captured from LiveIsland's own window (below) with **example data, never the user's**: start the app with stand-ins, `open --env LIVEISLAND_CSWAP=<fake cswap> --env LIVEISLAND_CCSWAP=<fake ccswap> --env LIVEISLAND_AGENT_HOME=<folder with .claude/projects, .codex/sessions and .claude/liveisland-limits.json> build/LiveIsland.app`. The stand-ins print JSON shaped like the real tools' (example.com accounts); the session files must be compact JSON (no space after `:`), as Claude Code and Codex write it, or the line scanner won't match. Legacy-login banners hide while a stand-in runs. Quit and reopen normally afterwards, and put back the Settings window's frame (`NSWindow Frame LiveIslandSettings`). The waveform only moves while music plays, so capture the Media page with a song playing (ask first: that plays sound); ad-hoc rebuilds make macOS ask for system audio recording again.
+`demo/icon.png` comes from `./scripts/MAKE-ICON.sh`; never edit it by hand. The rest of `demo/` holds the README's images, rendered **offscreen** from LiveIsland's real SwiftUI views with **example data, never the user's**. Never launch the app or show a window for them: nothing may appear on screen or take focus.
 
-For a GIF, record a region with `screencapture -x -v -V <seconds> -R <x,y,w,h> clip.mov` (points, top-left origin), drop the audio, and cut anything private (a terminal with a conversation, files on the desktop). Screen recordings have a variable frame rate, so cut with `trim` + `concat` rather than `select`:
+- Make a throwaway SwiftPM package outside the repo (in a temporary folder) that copies `Sources/LiveIslandCore` and `Sources/LiveIsland`, with a small `main` in place of `LiveIslandApp` that runs under `NSApplication.setActivationPolicy(.prohibited)`.
+- Stub everything live in the copy: no processes (claude-swap, ccswap, AppleScript), no network (LRCLIB, GitHub), no audio tap, calendar, Bluetooth or file watching, and no reads of `~/.claude` or `~/.codex`. Fill `IslandModel` by hand with sample sessions, limits, example.com accounts, a placeholder track and cover, and an example LRC; loosen `private(set)` in the copy where it has to be set.
+- Host each view in an `NSHostingView` inside a borderless `NSWindow` that is never ordered in (no `orderFront`, `makeKeyAndOrderFront` or `NSApp.activate`), let the run loop settle a few times, and capture at 2x with `cacheDisplay(in:to:)` into an `NSBitmapImageRep`, or with `ImageRenderer` (`scale = 2`) for views without AppKit parts. Give the island a sample notch layout (a 184 × 32 pt notch on a 1512 pt screen) so its header keeps the room beside the camera.
+- Liquid Glass doesn't draw offscreen: in the copy, swap `liquidGlass`/`lyricsGlass` for a flat fill of the same tint. The waveform has no levels offscreen, so its bars rest.
+- Render Settings and the menu bar panel twice, dark and light; the island is always dark. Look at every image before it goes in `demo/`.
 
-```bash
-ffmpeg -i clip.mov -an -filter_complex "[0:v]trim=1:7,setpts=PTS-STARTPTS,fps=12,scale=720:-1:flags=lanczos,split[x][y];\
-[x]palettegen=max_colors=192:stats_mode=diff[p];[y][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" \
-  -loop 0 demo/clip.gif   # keep it under ~10 MB
-```
-
-Screenshots of the running app don't need a recording. Open each page with a link and capture only LiveIsland's window, which keeps its transparency (find the window number with `CGWindowListCopyWindowInfo`, owner "LiveIsland"). Capture within a second of opening: the island closes when the pointer passes over it and leaves. Then crop to the island and blur emails (the Accounts tab, and the account name on Agents):
-
-```bash
-open "liveisland://open/accounts"; sleep 0.8; screencapture -x -o -l<window> accounts.png   # accounts/codex for the Codex list
-ffmpeg -i accounts.png -vf "crop=1300:640:110:0" cropped.png
-B="boxblur=luma_radius=14:luma_power=4:chroma_radius=14:chroma_power=4"   # radius < half the band's height
-ffmpeg -i cropped.png -filter_complex "[0:v]format=gbrap,split[base][a];[a]crop=280:36:138:266,${B}[e];\
-[base][e]overlay=138:266,format=rgba" demo/island-accounts.png   # one band per email row (108 px apart); ${B}, not $B[..] in zsh
-```
-
-Blur email addresses before anything leaves the Mac (the Accounts tab and Settings show them). Blur each email line while the tab is open, and the whole name column while rows re-sort after a switch, so no address slides past mid-animation; find those moments with `select='gt(scene,0.05)'` on the column. Then check the column frame by frame:
-
-```bash
-ON="between(t,14.6,31.2)"                     # when the Accounts tab is open
-MOVE="between(t,17.3,17.85)+between(t,23.05,23.55)"   # when its rows move
-BLUR="boxblur=luma_radius=18:luma_power=3:chroma_radius=9:chroma_power=3"
-ffmpeg -i recording.mov -an -filter_complex "[0:v]crop=2200:1430:1398:0,split=3[base][e1][col];\
-[e1]crop=306:44:132:203,${BLUR}[b1];[col]crop=306:310:132:164,boxblur=30:3:30:3[bc];\
-[base][b1]overlay=132:203:enable='${ON}'[v1];[v1][bc]overlay=132:164:enable='${MOVE}'" clean.mp4   # one band per row
-```
+If a moment can only be shown from the running app (a GIF of the island moving), record only LiveIsland's own window with example data from stand-ins (`LIVEISLAND_CSWAP`, `LIVEISLAND_CCSWAP`, `LIVEISLAND_AGENT_HOME`), ask the user first, never steal focus, and blur every email address before the file leaves the Mac.
 
 ## Style
 

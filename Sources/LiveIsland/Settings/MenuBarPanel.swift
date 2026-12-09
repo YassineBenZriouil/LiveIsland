@@ -198,10 +198,14 @@ private struct TimerRow: View {
                 Button(timer.isPaused ? "Resume" : "Pause") { model.toggleTimerPause() }.buttonStyle(.ybzGhost)
                 Button("Cancel") { model.cancelTimer() }.buttonStyle(.ybzGhost)
             } else {
-                Text("Timer").ybzText(.tab).foregroundStyle(YBZ.Palette.textPrimary)
-                Spacer()
-                ForEach([1.0, 5, 10, 25], id: \.self) { minutes in
-                    Button("\(Int(minutes))m") { model.startTimer(minutes: minutes) }.buttonStyle(.ybzGhost)
+                Text("Timer").ybzText(.tab).foregroundStyle(YBZ.Palette.textPrimary).lineLimit(1)
+                Spacer(minLength: 0)
+                // Four lengths in a 330 pt panel: kept close together, each label on one line.
+                HStack(spacing: YBZ.Space.s1) {
+                    ForEach([1.0, 5, 10, 25], id: \.self) { minutes in
+                        Button("\(Int(minutes))m") { model.startTimer(minutes: minutes) }
+                            .buttonStyle(.ybzGhost).lineLimit(1).fixedSize()
+                    }
                 }
             }
         }
