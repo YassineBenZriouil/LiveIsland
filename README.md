@@ -8,6 +8,8 @@
 
 A Dynamic Island for the Mac's notch. It moves Claude Code and Codex to your next account before the one in use runs out, and shows who's working, what's playing, and how much room every account has left.
 
+**[ybz-liveisland.vercel.app](https://ybz-liveisland.vercel.app)**
+
 <p>
   <img alt="Swift" src="https://img.shields.io/badge/Swift-111111?style=flat-square" />
   <img alt="SwiftUI and AppKit" src="https://img.shields.io/badge/SwiftUI_·_AppKit-111111?style=flat-square" />
