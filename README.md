@@ -8,7 +8,7 @@
 
 A Dynamic Island for the Mac's notch. It moves Claude Code and Codex to your next account before the one in use runs out, and shows who's working, what's playing, and how much room every account has left.
 
-**[ybz-liveisland.vercel.app](https://ybz-liveisland.vercel.app)**
+**[Website](https://ybz-liveisland.vercel.app)**
 
 <p>
   <img alt="Swift" src="https://img.shields.io/badge/Swift-111111?style=flat-square" />
@@ -224,6 +224,8 @@ cd /tmp && curl -fLO https://github.com/YassineBenZriouil/LiveIsland/releases/la
 LiveIsland isn't notarized by Apple yet. Installed with the command above, it opens right away. From a browser download, unzip it, move it to Applications, open it once, then click **Open Anyway** in **System Settings › Privacy & Security**. After that, new versions install from **Settings › Software Update**.
 
 LiveIsland has no Dock icon. On first launch the island opens once and asks which agents you use; after that, point at the notch, or use the icon in the menu bar.
+
+Or get it from the **[website](https://ybz-liveisland.vercel.app)**.
 
 ### Set up switching
 
