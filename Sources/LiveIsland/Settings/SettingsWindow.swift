@@ -76,7 +76,7 @@ final class SettingsWindowController {
         if section == .accounts { navigation.open(accounts: anchor, choice: model.agentChoice) } else { navigation.anchor = anchor }
         if window == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                   backing: .buffered, defer: false)
             window.title = "LiveIsland Settings"
             window.titlebarAppearsTransparent = true
@@ -84,13 +84,31 @@ final class SettingsWindowController {
             window.toolbarStyle = .unified
             window.isReleasedWhenClosed = false
             window.contentMinSize = NSSize(width: 680, height: 480)
-            window.contentView = NSHostingView(rootView: SettingsView().environmentObject(model).environmentObject(navigation))
+            // No .fullSizeContentView: with the content drawn under the title bar, SwiftUI pushes it
+            // down by the bar's height but leaves the hover areas where they were, so the pointer lit
+            // the row below it. A hosting controller with no sizing options keeps the window's frame.
+            let host = NSHostingController(rootView: SettingsView().environmentObject(model).environmentObject(navigation))
+            host.sizingOptions = []
+            window.contentViewController = host
+            window.setContentSize(NSSize(width: 760, height: 540))
             window.center()
             window.setFrameAutosaveName("LiveIslandSettings")
             self.window = window
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        refreshHoverAreas()
+    }
+
+    /// SwiftUI only rebuilds its hover tracking areas on a resize, so once the window is laid out
+    /// on screen, resize it by a point and back on the next turns of the run loop.
+    private func refreshHoverAreas() {
+        guard let window else { return }
+        DispatchQueue.main.async {
+            let frame = window.frame
+            window.setFrame(frame.insetBy(dx: 0, dy: 0.5), display: false)
+            DispatchQueue.main.async { window.setFrame(frame, display: true) }
+        }
     }
 }
 
@@ -105,6 +123,9 @@ struct SettingsView: View {
         NavigationSplitView {
             SettingsSidebar()
                 .navigationSplitViewColumnWidth(min: 190, ideal: 200, max: 240)
+                // No sidebar toggle: it makes SwiftUI add a toolbar after the window is up, which
+                // moves the content down without moving its hover areas (the pointer lit the row below).
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             Group {
                 switch navigation.section ?? .general {
