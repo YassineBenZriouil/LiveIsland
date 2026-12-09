@@ -11,20 +11,6 @@ extension View {
                 .overlay(shape.stroke(YBZ.Glass.hairline, lineWidth: YBZ.Size.hairline))
         }
     }
-
-    /// A button on glass. The prominent one is YBZ's primary action (white on black, solid):
-    /// the system's prominent styles fill with the accent colour, and YBZ has none. The others
-    /// stay Liquid Glass, whose label is already grey.
-    @ViewBuilder
-    func glassButton(prominent: Bool = false) -> some View {
-        if prominent {
-            buttonStyle(.ybzPrimary)
-        } else if #available(macOS 26, *) {
-            buttonStyle(.glass)
-        } else {
-            buttonStyle(.bordered)
-        }
-    }
 }
 
 /// Sing With Me's glass: real Liquid Glass on macOS 26, frosted or clear, tinted with the

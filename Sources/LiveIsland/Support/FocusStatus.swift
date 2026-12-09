@@ -25,7 +25,7 @@ final class FocusStatus: ObservableObject {
     func requestAccess() {
         access = Self.currentAccess()
         guard access == .notAsked else { return }
-        INFocusStatusCenter.default.requestAuthorization { _ in
+        INFocusStatusCenter.default.requestAuthorization { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated { self?.access = Self.currentAccess() }
             }

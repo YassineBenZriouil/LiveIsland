@@ -244,10 +244,4 @@ public struct LyricsAppearance: Codable, Equatable, Sendable {
     /// On clear, barely tinted glass the words sit on whatever is behind them: they keep a
     /// soft shadow, even with shadows off, so they stay readable.
     public var needsTextShadow: Bool { shadow || (glass == .clear && tint < 0.15) }
-
-    /// Bigger or smaller words, by tenths, within range.
-    public mutating func changeTextScale(by step: Double) {
-        textScale = ((textScale + step) * 10).rounded() / 10
-        self = clamped()
-    }
 }

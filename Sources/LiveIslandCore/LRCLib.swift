@@ -111,7 +111,6 @@ public enum LRCLib {
         }
 
         var hasSynced: Bool { !(syncedLyrics ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        var hasPlain: Bool { !(plainLyrics ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
         /// The best of what it has: synced, else plain, else "instrumental". Nil when it has
         /// nothing usable.

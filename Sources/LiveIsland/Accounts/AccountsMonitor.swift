@@ -1,5 +1,9 @@
 import Foundation
 import LiveIslandCore
+import os
+
+private let log = Logger(subsystem: "com.ybz.liveisland", category: "accounts")
+
 /// Every Claude and Codex account the user has used here: which one each tool is on, and
 /// each one's limits. Claude accounts come from claude-swap when it manages them (it switches
 /// them too), merged with what the status line reports; Codex accounts come from ccswap the
@@ -211,7 +215,12 @@ private final class Worker: @unchecked Sendable {
 
     private func save(_ book: AccountBook, as name: String) {
         let url = Self.bookURL(name)
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(book) { try? data.write(to: url, options: .atomic) }
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(book).write(to: url, options: .atomic)
+        } catch {
+            // Only the error: the book holds account emails.
+            log.error("Couldn't save the \(name, privacy: .public) accounts: \(error.localizedDescription, privacy: .public)")
+        }
     }
 }

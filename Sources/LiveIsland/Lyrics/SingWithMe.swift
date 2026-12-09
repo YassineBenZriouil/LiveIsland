@@ -340,10 +340,6 @@ final class SingWithMe: ObservableObject {
         placements[display] = nil
     }
 
-    func changeFontScale(by step: Double) {
-        appearance.changeTextScale(by: step)
-    }
-
     func resetLook() {
         appearance = .standard
     }
@@ -353,10 +349,6 @@ final class SingWithMe: ObservableObject {
         guard let track else { return "no track" }
         let position = track.position(at: Date()).map { String(format: "%.1f", $0) } ?? "none"
         return "position \(position), timestamp \(track.timestamp == nil ? "missing" : "set"), rate \(track.playbackRate), playing \(track.isPlaying), line \(currentIndex.map(String.init) ?? "none")"
-    }
-
-    func nudgeOffset(by steps: Int) {
-        offset = LyricsOffset.stepped(offset, by: steps)
     }
 
     private enum Key {
