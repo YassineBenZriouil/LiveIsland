@@ -880,7 +880,8 @@ private struct AboutPage: View {
             }
             Spacer(minLength: YBZ.Space.s6)
             VStack(alignment: .leading, spacing: YBZ.Space.s1) {
-                Text("© 2026 Yassine Ben Zriouil · MIT License")
+                Text("© 2026 [Yassine Ben Zriouil](https://ybz.vercel.app) · MIT License")
+                    .tint(.primary)
                 Text("Now playing through mediaremote-adapter by ungive (BSD-3-Clause)")
             }
             .settingsDetail()
