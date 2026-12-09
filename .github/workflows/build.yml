@@ -1,0 +1,29 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build:
+    # Liquid Glass needs the macOS 26 SDK or later.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: ./scripts/TEST.sh
+
+      # The runner image includes CMake, which builds the media adapter.
+      - name: Build app
+        run: ./scripts/BUILD.sh
+
+      - name: Package
+        run: ditto -c -k --keepParent build/LiveIsland.app LiveIsland.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LiveIsland
+          path: LiveIsland.zip
