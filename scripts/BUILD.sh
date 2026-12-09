@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds LiveIsland.app into ./build without needing Xcode, then installs it: it replaces the
-# installed copy (in /Applications, or ~/Applications if that's where it is) and opens it.
+# installed copy (in ~/Documents/App if that folder exists, else /Applications or
+# ~/Applications, wherever it is) and opens it.
 # INSTALL=0 only builds; releases and CI never install.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,8 +40,13 @@ echo "Built $(pwd)/$APP"
 
 # 3. Install. The old copy stays until the new one is in place, so a failed copy loses nothing.
 [ "${INSTALL:-1}" = 1 ] && [ -z "${CI:-}" ] || exit 0
-DEST="/Applications/LiveIsland.app"
-[ ! -d "$DEST" ] && [ -d "$HOME/Applications/LiveIsland.app" ] && DEST="$HOME/Applications/LiveIsland.app"
+# The author keeps the apps they run in ~/Documents/App; everyone else gets /Applications.
+if [ -d "$HOME/Documents/App" ]; then
+    DEST="$HOME/Documents/App/LiveIsland.app"
+else
+    DEST="/Applications/LiveIsland.app"
+    [ ! -d "$DEST" ] && [ -d "$HOME/Applications/LiveIsland.app" ] && DEST="$HOME/Applications/LiveIsland.app"
+fi
 if pgrep -x LiveIsland >/dev/null; then
     pkill -x LiveIsland || true   # quits cleanly: it handles SIGTERM and stops the media adapter
     for _ in $(seq 50); do pgrep -x LiveIsland >/dev/null || break; sleep 0.1; done

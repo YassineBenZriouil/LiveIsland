@@ -19,7 +19,7 @@ Builds need only the Command Line Tools and CMake (`brew install cmake`).
 
 - `swift build`: the quick compile check. Trust it over SourceKit's single-file "Cannot find … in scope" noise.
 - `./scripts/TEST.sh`: all tests. It adds the Swift Testing plugin, framework and library paths the Command Line Tools leave out, and passes extra arguments to `swift test`. Filter by Swift type and function name, not the `@Suite` title: `./scripts/TEST.sh --filter DisplayChoiceTests` or `--filter "DisplayChoiceTests/goesWhereThePersonPicked"`.
-- `./scripts/BUILD.sh`: builds the adapter (once, for macOS 14) and `build/LiveIsland.app` (ad-hoc signed, hardened runtime, `Resources/LiveIsland.entitlements`), then quits the running copy and replaces the one in `/Applications` (or `~/Applications` if that's where it is) and opens it. **This restarts the user's live app.** `INSTALL=0 ./scripts/BUILD.sh` only builds; `UNIVERSAL=1` adds Intel; CI never installs.
+- `./scripts/BUILD.sh`: builds the adapter (once, for macOS 14) and `build/LiveIsland.app` (ad-hoc signed, hardened runtime, `Resources/LiveIsland.entitlements`), then quits the running copy and replaces the one in `~/Documents/App` (where the user keeps every app they run; elsewhere `/Applications` or `~/Applications`) and opens it. **This restarts the user's live app.** `INSTALL=0 ./scripts/BUILD.sh` only builds; `UNIVERSAL=1` adds Intel; CI never installs.
 - `./scripts/RELEASE.sh`: universal build into `dist/LiveIsland.zip` plus `dist/LiveIsland.zip.sha256`. With `LIVEISLAND_IDENTITY` (Developer ID) and `LIVEISLAND_NOTARY_PROFILE` it also signs for distribution and notarizes. It prints each binary's architectures and minimum macOS: both must say `macOS 14.0+`.
 - `./scripts/MAKE-ICON.sh`: redraws the app icon (see below).
 - CI (`.github/workflows/build.yml`) runs `TEST.sh` and `BUILD.sh` on `macos-26` for pushes to `main`, `v*` tags and pull requests, and uploads the zipped app as an artifact.
@@ -78,7 +78,7 @@ The landing page lives in its own private repo, `YassineBenZriouil/LiveIsland-La
 - Terminal usually can't take screenshots (no Screen Recording permission); ask the user for one to check the UI.
 - Your own session shows up in the island while you work on it: a "working" Claude Code session is expected, not a bug.
 - Each new ad-hoc-signed build may need Calendar, Bluetooth, Automation and system audio recording permissions granted again.
-- `open "liveisland://…"` goes to whichever copy macOS picks, often the installed `/Applications/LiveIsland.app`, which then runs next to your build. Test links with `open -a "$PWD/build/LiveIsland.app" "liveisland://…"`.
+- `open "liveisland://…"` goes to whichever copy macOS picks, often the installed `~/Documents/App/LiveIsland.app`, which then runs next to your build. Test links with `open -a "$PWD/build/LiveIsland.app" "liveisland://…"`.
 - `pkill -x LiveIsland` quits it cleanly (it handles SIGTERM and stops the media adapter); a leftover adapter from a crash is cleaned up at the next launch.
 - Demo captures use example data only: stand-ins via `LIVEISLAND_CSWAP`, `LIVEISLAND_CCSWAP` and `LIVEISLAND_AGENT_HOME` (see "Demo media" in `AGENTS.md`), and never show a window that steals focus.
 
