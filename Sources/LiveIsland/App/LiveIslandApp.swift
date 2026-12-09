@@ -48,6 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// switch/best, switch/<n>, switch/codex/best, switch/codex/<n>,
     /// move (the island follows the pointer until ⌘), move/top (back on the top edge),
     /// lyrics[/open|close] (Sing With Me's window; while it's off, opening only asks).
+    /// Links about an agent turned off in Settings › AI Agents do nothing (switch) or show the
+    /// agent in use instead (open, settings).
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == "liveisland" {
             Logger(subsystem: "com.ybz.liveisland", category: "url").notice("Open \(url.absoluteString, privacy: .public)")
@@ -56,7 +58,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             switch parts.first?.lowercased() {
             case "open":
                 // open/accounts/codex picks the Codex list.
-                if let kind = parts.dropFirst(2).first.flatMap({ AgentKind(rawValue: $0.lowercased()) }) { model.accountsKind = kind }
+                if let kind = parts.dropFirst(2).first.flatMap({ AgentKind(rawValue: $0.lowercased()) }) {
+                    model.accountsKind = model.agentChoice.pick(kind)
+                }
                 model.expand(on: detail.flatMap { IslandTab(rawValue: $0.capitalized) })
             case "close": model.collapse()
             case "move":
@@ -71,8 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // switch/best, switch/<n> for Claude (claude-swap's numbers); switch/codex/best,
                 // switch/codex/<n> for Codex (ccswap's).
                 if detail == "codex" {
-                    switchCodex(to: LinkValue.switchTarget(parts.dropFirst(2).first))
-                } else {
+                    if model.showCodex { switchCodex(to: LinkValue.switchTarget(parts.dropFirst(2).first)) }
+                } else if model.showClaude {
                     switchClaude(to: LinkValue.switchTarget(detail))
                 }
             // settings/accounts/codex/console picks the tool and the tab; settings/codex is

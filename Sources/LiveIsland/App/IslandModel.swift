@@ -106,7 +106,13 @@ final class IslandModel: ObservableObject {
     /// Claude and Codex accounts and their limits.
     @Published private(set) var accountsState = AccountsMonitor.Snapshot()
     /// Which accounts the Accounts page lists.
-    @Published var accountsKind: AgentKind = .claude
+    @Published var accountsKind: AgentKind = .claude {
+        didSet {
+            // Never a list for an agent that's turned off.
+            let kind = agentChoice.pick(accountsKind)
+            if kind != accountsKind { accountsKind = kind }
+        }
+    }
     /// Where the pointer is dragging the progress bar, 0…1.
     @Published var scrubbing: Double?
     /// How tall the open island's Media page wants to be, measured as it lays out; nil until then.
@@ -126,8 +132,24 @@ final class IslandModel: ObservableObject {
     @Published var showCalls: Bool { didSet { save(showCalls, Key.calls) } }
     @Published var showDevices: Bool { didSet { save(showDevices, Key.devices) } }
     @Published var showCalendar: Bool { didSet { save(showCalendar, Key.calendar) } }
-    @Published var showClaude: Bool { didSet { save(showClaude, Key.claude) } }
-    @Published var showCodex: Bool { didSet { save(showCodex, Key.codex) } }
+    /// Which coding agents the person uses. The other one leaves LiveIsland altogether: its
+    /// sessions, limits, accounts and switcher, and its files stop being watched. Until the
+    /// person answers, the guess from what's installed (not saved, so they're asked again).
+    @Published var agentChoice: AgentChoice {
+        didSet {
+            guard agentChoice != oldValue || needsAgentChoice else { return }
+            defaults.set(agentChoice.saved, forKey: Key.agentChoice)
+            if needsAgentChoice { needsAgentChoice = false }
+            applyAgentChoice()
+        }
+    }
+    /// Nothing saved yet: the island asks, with the guess picked.
+    @Published private(set) var needsAgentChoice: Bool
+    /// The welcome that's open asks which agents are used: it keeps the question on screen
+    /// after the first tap answers it, so the picker doesn't vanish under the pointer.
+    @Published private(set) var welcomeAsksAgents = false
+    var showClaude: Bool { agentChoice.includes(.claude) }
+    var showCodex: Bool { agentChoice.includes(.codex) }
     @Published var expandOnHover: Bool { didSet { save(expandOnHover, Key.hover) } }
     @Published var hoverDelay: Double { didSet { defaults.set(hoverDelay, forKey: Key.hoverDelay) } }
     @Published var ambientGlow: Bool { didSet { save(ambientGlow, Key.glow) } }
@@ -263,7 +285,7 @@ final class IslandModel: ObservableObject {
         isFirstRun = defaults.object(forKey: Key.welcomed) == nil
             && (defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?.isEmpty ?? true)
         defaults.register(defaults: [Key.media: true, Key.agents: true, Key.calls: true, Key.devices: true,
-                                     Key.calendar: true, Key.claude: true, Key.codex: true, Key.hover: true,
+                                     Key.calendar: true, Key.hover: true,
                                      Key.hoverDelay: 0.12, Key.glow: true, Key.sounds: false, Key.players: true,
                                      Key.waveform: true, Key.updates: true, Key.fullScreen: false, Key.sharing: true,
                                      Key.hideDetails: false, Key.moments: true, Key.quietInFocus: true])
@@ -272,8 +294,25 @@ final class IslandModel: ObservableObject {
         showCalls = defaults.bool(forKey: Key.calls)
         showDevices = defaults.bool(forKey: Key.devices)
         showCalendar = defaults.bool(forKey: Key.calendar)
-        showClaude = defaults.bool(forKey: Key.claude)
-        showCodex = defaults.bool(forKey: Key.codex)
+        // A saved answer; else what the old per-agent toggles said (read from what was really
+        // saved: they were never registered as defaults again); else ask, with a guess.
+        let domain = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "") ?? [:]
+        if let saved = AgentChoice(saved: defaults.string(forKey: Key.agentChoice)) {
+            agentChoice = saved
+            needsAgentChoice = false
+        } else if let migrated = AgentChoice.migrated(
+            showClaude: domain[Key.claude] as? Bool, showCodex: domain[Key.codex] as? Bool,
+            claudeAuto: domain["claudeSwapAuto"] as? Bool ?? false, codexAuto: domain["codexSwapAuto"] as? Bool ?? false) {
+            agentChoice = migrated
+            needsAgentChoice = false
+            defaults.set(migrated.saved, forKey: Key.agentChoice)
+        } else {
+            let home = AgentMonitor.home
+            agentChoice = AgentChoice.guess(
+                claudeInstalled: FileManager.default.fileExists(atPath: home.appendingPathComponent(".claude").path),
+                codexInstalled: FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex").path))
+            needsAgentChoice = true
+        }
         expandOnHover = defaults.bool(forKey: Key.hover)
         hoverDelay = defaults.double(forKey: Key.hoverDelay)
         ambientGlow = defaults.bool(forKey: Key.glow)
@@ -291,6 +330,7 @@ final class IslandModel: ObservableObject {
         hideOverFullScreen = defaults.bool(forKey: Key.fullScreen)
         hideDetailsWhileSharing = defaults.bool(forKey: Key.sharing)
         alwaysHideDetails = defaults.bool(forKey: Key.hideDetails)
+        accountsKind = agentChoice.pick(.claude)
     }
 
     /// Following the pointer after a click on the pin, until ⌘ sets it down.
@@ -346,15 +386,16 @@ final class IslandModel: ObservableObject {
             self?.accountsState = $0
             self?.noticeLimitsComingBack()
         }
+        accountsMonitor.kinds = Set(agentChoice.kinds)
         accountsMonitor.start()
         claudeSwap.onAccounts = { [weak self] in self?.accountsMonitor.claudeSwap = $0 }
         claudeSwap.onNotableEvent = { [weak self] in self?.announce($0) }
-        claudeSwap.start()
+        if showClaude { claudeSwap.start() } else { claudeSwap.endLeftoverLoops() }
         codexSwap.onAccounts = { [weak self] in self?.accountsMonitor.ccswap = $0 }
         codexSwap.onNotableEvent = { [weak self] in self?.announce($0) }
-        codexSwap.start()
+        if showCodex { codexSwap.start() } else { codexSwap.endLeftoverLoops() }
         if controlPlayers { scripted.start() }
-        agentMonitor.start()
+        agentMonitor.start(kinds: Set(agentChoice.kinds))
         systemMonitor.start()
         calendar.start()
         startClock()
@@ -363,7 +404,27 @@ final class IslandModel: ObservableObject {
         screen.start()
         shortcut.onPress = { [weak self] in self?.shortcutPressed() }
         shortcut.start()
-        if isFirstRun { welcome() }
+        if isFirstRun || needsAgentChoice { welcome() }
+    }
+
+    // MARK: - Agents in use
+
+    /// Starts what the agents in use need and stops the rest, live: a turned-off agent's
+    /// files aren't watched and its switcher isn't run, so it costs nothing.
+    private func applyAgentChoice() {
+        let kinds = Set(agentChoice.kinds)
+        agentMonitor.setKinds(kinds)
+        accountsMonitor.kinds = kinds
+        if showClaude { claudeSwap.start() } else { claudeSwap.stop() }
+        if showCodex { codexSwap.start() } else { codexSwap.stop() }
+        accountsKind = agentChoice.pick(accountsKind)
+        // A moment about a turned-off agent goes with it.
+        if let transient, case .accountSwitched = transient { self.transient = nil }
+    }
+
+    /// The person's answer to the welcome's question (or the guess, kept with "Got it").
+    func chooseAgents(_ choice: AgentChoice) {
+        agentChoice = choice
     }
 
     // MARK: - First run
@@ -376,13 +437,19 @@ final class IslandModel: ObservableObject {
         defaults.set(true, forKey: Key.welcomed)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self, !self.isExpanded else { return }
+            self.welcomeAsksAgents = self.needsAgentChoice
             self.showsWelcome = true
             self.expand()
         }
     }
 
-    /// Whether neither claude-swap nor ccswap is installed, for the "set up switching" buttons.
-    var hasNoSwitcher: Bool { claudeSwap.executable == nil && codexSwap.executable == nil }
+    /// Whether the agents in use have no switcher installed, for the "set up switching" buttons.
+    var hasNoSwitcher: Bool {
+        !(showClaude && claudeSwap.executable != nil) && !(showCodex && codexSwap.executable != nil)
+    }
+
+    /// Whether the first run's welcome opened the island (an upgrade only asks which agents).
+    var welcomesFirstRun: Bool { isFirstRun }
 
 
     func stop() {
@@ -567,16 +634,15 @@ final class IslandModel: ObservableObject {
 
     /// Sessions of the agents the user wants to see.
     var sessions: [AgentSession] {
-        agents.sessions.filter { $0.kind == .claude ? showClaude : showCodex }
+        agentChoice.filter(agents.sessions)
     }
 
     private func receive(_ next: AgentMonitor.Snapshot) {
         let before = Dictionary(agents.sessions.map { ($0.id, $0.state) }, uniquingKeysWith: { first, _ in first })
-        let finished = next.sessions.first {
-            before[$0.id] == .working && $0.state == .done && ($0.kind == .claude ? showClaude : showCodex)
-        }
+        let shown = agentChoice.filter(next.sessions)
+        let finished = shown.first { before[$0.id] == .working && $0.state == .done }
         if agentSounds {
-            for session in next.sessions where before[session.id] == .working {
+            for session in shown where before[session.id] == .working {
                 if session.state == .waiting { playSound("Funk"); break }
                 if session.state == .done { playSound("Glass"); break }
             }
@@ -630,7 +696,7 @@ final class IslandModel: ObservableObject {
     /// Claude accounts switch through claude-swap, Codex ones through ccswap.
     /// Only says "Now on" when the switch happened; one switch at a time.
     func switchAccount(_ account: Account) {
-        guard accountsState.switching == nil else { return }
+        guard accountsState.switching == nil, agentChoice.includes(account.kind) else { return }
         guard account.kind == .claude else { return switchCodex(account) }
         guard let number = account.claudeSwapNumber else { return }
         guard claudeSwap.busy == nil else {
@@ -669,7 +735,7 @@ final class IslandModel: ObservableObject {
 
     /// ccswap's automatic switching for Codex, in the notch, the same way.
     private func announce(_ event: CodexSwapEvent) {
-        guard showAgents, case .swap(let inner) = event else { return }
+        guard showAgents, showCodex, case .swap(let inner) = event else { return }
         switch inner {
         case .switched(_, _, let to, false):
             let moment = IslandActivity.accountSwitched(to: "Codex · " + (to?.email ?? "another account"))
@@ -684,7 +750,7 @@ final class IslandModel: ObservableObject {
 
     /// claude-swap's automatic switching, in the notch: a switch, or every account running out.
     private func announce(_ event: ClaudeSwapEvent) {
-        guard showAgents else { return }
+        guard showAgents, showClaude else { return }
         switch event {
         case .switched(_, _, let to, false):
             let name = claudeSwap.accounts?.first { $0.number == to?.number }?.name ?? to?.email ?? "another account"
@@ -792,10 +858,10 @@ final class IslandModel: ObservableObject {
                 }
             }
         }
-        if showAgents, let exhausted = exhaustedAccount, let best = bestAccount {
+        if showAgents, showClaude, let exhausted = exhaustedAccount, let best = bestAccount {
             list.append(.accountLimit(account: exhausted.identity.displayName, switchTo: best.identity.displayName))
         }
-        if showAgents, let exhausted = exhaustedCodexAccount, let best = bestCodexAccount {
+        if showAgents, showCodex, let exhausted = exhaustedCodexAccount, let best = bestCodexAccount {
             list.append(.accountLimit(account: "Codex · " + exhausted.identity.email, switchTo: best.identity.email))
         }
         if showAgents {
@@ -803,7 +869,7 @@ final class IslandModel: ObservableObject {
             if showCodex, let wait = limitWait(.codex) { list.append(wait) }
             // Only near the end, and while that agent works: hours ahead, or with nothing running,
             // it's a number to look up, not a reason to look.
-            for kind in [AgentKind.claude, .codex] where sessions.contains(where: { $0.kind == kind && $0.state == .working }) {
+            for kind in agentChoice.kinds where sessions.contains(where: { $0.kind == kind && $0.state == .working }) {
                 guard let runsOut = limitForecast(kind), LimitForecast.isNear(runsOut, at: now),
                       let active = kind == .claude ? accountsState.active : accountsState.activeCodex
                 else { continue }
@@ -852,7 +918,7 @@ final class IslandModel: ObservableObject {
         noticeLimitsComingBack()
         let now = Date()
         // As of the last redraw: a limit that reset since then is gone now, and must be redrawn away.
-        let limitShown = showAgents && [accountsState.active, accountsState.activeCodex].contains {
+        let limitShown = showAgents && [showClaude ? accountsState.active : nil, showCodex ? accountsState.activeCodex : nil].contains {
             $0?.current(at: clock).isAtLimit == true
         }
         let needed = ClockTicks.needed(since: clock, now: now,
@@ -911,6 +977,7 @@ final class IslandModel: ObservableObject {
         isExpanded = false
         singWithMe.cardVisible = false
         showsWelcome = false
+        welcomeAsksAgents = false
         accountsMonitor.isVisible = false
         claudeSwap.showingInIsland = false
         codexSwap.showingInIsland = false
@@ -926,7 +993,7 @@ final class IslandModel: ObservableObject {
         case .agentNeedsYou, .agentDone, .agentWorking, .limitReset, .limitWaiting, .limitForecast: return .agents
         case .accountSwitched: return .accounts
         case .accountLimit(let account, _):
-            accountsKind = account.hasPrefix("Codex") ? .codex : .claude
+            accountsKind = agentChoice.pick(account.hasPrefix("Codex") ? .codex : .claude)
             return .accounts
         case .nowPlaying: return .media
         case .call, .timer, .timerFinished, .headphonesConnected, .charging, .lowBattery, .eventSoon, .cameraOn, .microphoneOn: return .activity
@@ -1118,6 +1185,7 @@ final class IslandModel: ObservableObject {
         static let calendar = "showCalendar"
         static let claude = "showClaude"
         static let codex = "showCodex"
+        static let agentChoice = "agentChoice"
         static let hover = "expandOnHover"
         static let hoverDelay = "hoverDelay"
         static let glow = "ambientGlow"

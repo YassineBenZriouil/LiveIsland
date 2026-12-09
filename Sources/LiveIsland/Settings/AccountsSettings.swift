@@ -3,7 +3,8 @@ import LiveIslandCore
 import SwiftUI
 
 /// Settings › Accounts: every Claude Code and Codex account in one place. A switch picks the
-/// tool; claude-swap runs the Claude accounts and ccswap the Codex ones. Each has the same
+/// tool; claude-swap runs the Claude accounts and ccswap the Codex ones. With one agent in use
+/// (Settings › AI Agents) only its tool shows, and the switch goes. Each has the same
 /// three tabs: its accounts as cards, its automatic switching, and a console with every
 /// command's output and every switch as it happens.
 struct AccountsSettingsPage: View {
@@ -19,11 +20,13 @@ struct AccountsSettingsPage: View {
                     Text("Switched by hand, or before one runs out").ybzText(.body).foregroundStyle(YBZ.Palette.textMuted)
                 }
                 Spacer(minLength: YBZ.Space.s3)
-                ProviderSwitch(selection: $navigation.accountsKind,
-                               counts: [.claude: model.claudeSwap.accounts?.count ?? model.accounts.count,
-                                        .codex: model.codexSwap.accounts?.count ?? model.codexAccounts.count])
+                if model.agentChoice == .both {
+                    ProviderSwitch(selection: $navigation.accountsKind,
+                                   counts: [.claude: model.claudeSwap.accounts?.count ?? model.accounts.count,
+                                            .codex: model.codexSwap.accounts?.count ?? model.codexAccounts.count])
+                }
             }
-            switch navigation.accountsKind {
+            switch model.agentChoice.pick(navigation.accountsKind) {
             case .codex:
                 SwapToolPage(tool: model.codexSwap, kind: .codex, signedIn: model.codexAccounts.first(where: \.isActive)?.identity.email) {
                     CodexBanners(swap: model.codexSwap)
@@ -158,7 +161,7 @@ extension CodexSwapController: SwapTool {
     var info: SwapToolInfo {
         SwapToolInfo(
             name: "ccswap", prompt: "ccswap codex", repository: "https://github.com/errhythm/ccswap",
-            pitch: "ccswap keeps each Codex account's login and puts the one in use in ~/.codex/auth.json. LiveIsland runs only its Codex commands, with its data in LiveIsland's own folder, so claude-swap and your Claude accounts stay as they are.",
+            pitch: "ccswap keeps each Codex account's login and puts the one in use in ~/.codex/auth.json. LiveIsland runs only its Codex commands, with its data in LiveIsland's own folder, so nothing else you've set up changes.",
             consoleHint: "list · status · usage · switch 2 · auto --once --dry-run",
             autoDetail: "Every minute, ccswap checks each Codex account and moves Codex to the one with the most room before the one in use runs out. Codex reads its login when it starts: restart a running session (codex resume) to use the new account.",
             fields: [
@@ -166,7 +169,7 @@ extension CodexSwapController: SwapTool {
                 .init(key: "autoswitch.intervalSeconds", title: "Check every", kind: .number(unit: "s", placeholder: "60")),
                 .init(key: "autoswitch.cooldownSeconds", title: "Wait between switches", kind: .number(unit: "s", placeholder: "300")),
             ],
-            terms: "OpenAI's terms don't say whether switching your own accounts automatically is allowed; if OpenAI decides it isn't, it could act on these accounts. These settings are ccswap's own, apart from claude-swap's.",
+            terms: "OpenAI's terms don't say whether switching your own accounts automatically is allowed; if OpenAI decides it isn't, it could act on these accounts. These settings are ccswap's own.",
             addCurrentTitle: "Add the account Codex uses now",
             signInHelp: "Opens codex login in a folder of its own, adds the account to ccswap, then deletes the folder; the account in use stays as it is. Avoid codex logout on these accounts: it cancels the login.")
     }
@@ -230,7 +233,7 @@ private struct SwapToolPage<Tool: SwapTool, Banners: View, Accounts: View, Conso
     }
 
     private var diagnostics: some View {
-        DiagnosticsCard(diagnostics: navigation.diagnostics, claude: model.claudeSwap, codex: model.codexSwap)
+        DiagnosticsCard(diagnostics: navigation.diagnostics, claude: model.claudeSwap, codex: model.codexSwap, choice: model.agentChoice)
     }
 }
 

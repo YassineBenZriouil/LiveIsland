@@ -218,7 +218,7 @@ private struct TimerRow: View {
 }
 
 /// The account in use (Claude's, or Codex's for someone who only uses Codex), its limits,
-/// and a menu to switch either.
+/// and a menu to switch either. An agent turned off in Settings › AI Agents lists no accounts.
 private struct AccountStrip: View {
     @EnvironmentObject private var model: IslandModel
 
@@ -265,11 +265,11 @@ private struct AccountStrip: View {
                 } else if model.hasNoSwitcher {
                     Button("Set Up Switching") { model.openSettings(.accounts) }
                         .buttonStyle(.ybzGhost)
-                        .help("claude-swap and ccswap switch accounts, by hand or before one runs out")
+                        .help("\(model.agentChoice.switchers) \(model.agentChoice == .both ? "switch" : "switches") accounts, by hand or before one runs out")
                 }
             } else {
                 SettingsIcon(symbol: "person.2", size: YBZ.Space.s8)
-                Text("Accounts appear once Claude Code or Codex is used").ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted)
+                Text("Accounts appear once \(model.agentChoice.eitherName) is used").ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted)
                     .lineLimit(2)
                 Spacer(minLength: 0)
             }

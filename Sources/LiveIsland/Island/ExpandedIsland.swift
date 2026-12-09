@@ -798,11 +798,12 @@ private struct AgentsPage: View {
                 if model.sessions.isEmpty {
                     VStack(spacing: YBZ.Space.s2) {
                         HStack(spacing: -YBZ.Space.s2) {
-                            AgentAvatar(kind: .claude, state: .idle, size: 36)
-                            AgentAvatar(kind: .codex, state: .idle, size: 36)
+                            ForEach(model.agentChoice.kinds, id: \.self) { kind in
+                                AgentAvatar(kind: kind, state: .idle, size: 36)
+                            }
                         }
                         Text("No agents running").ybzText(.title)
-                        Text("Claude Code and Codex sessions show up here as they work.")
+                        Text("\(model.agentChoice.names) sessions show up here as they work.")
                             .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).multilineTextAlignment(.center)
                         // Claude's limits in percent need the status line: the way there.
                         if model.showClaude, model.agents.claudeLimits == nil {
@@ -1034,36 +1035,33 @@ private final class UsagePaneChoice: ObservableObject {
     @Published var showsCost = false
 }
 
-/// Limits as rings (Claude Code on top, Codex below), or turned over: estimated cost and the
-/// last 30 days. The window never resizes, so both sides share the same box and scroll.
+/// Limits as rings (Claude Code on top, Codex below, only the agents in use), or turned over:
+/// estimated cost and the last 30 days. The window never resizes, so both sides share the same
+/// box and scroll.
 private struct UsagePanel: View {
     @EnvironmentObject private var model: IslandModel
     @ObservedObject private var pane = UsagePaneChoice.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: YBZ.Space.s2) {
-            if !model.showClaude && !model.showCodex {
-                UsageOff()
-            } else {
-                ScrollView {
-                    Group {
-                        if pane.showsCost {
-                            CostPane()
-                        } else {
-                            VStack(alignment: .leading, spacing: YBZ.Space.s3) {
-                                if model.showClaude { ClaudeUsage() }
-                                if model.showClaude && model.showCodex { YBZDivider() }
-                                if model.showCodex { CodexUsage() }
-                            }
+            ScrollView {
+                Group {
+                    if pane.showsCost {
+                        CostPane()
+                    } else {
+                        VStack(alignment: .leading, spacing: YBZ.Space.s3) {
+                            if model.showClaude { ClaudeUsage() }
+                            if model.showClaude && model.showCodex { YBZDivider() }
+                            if model.showCodex { CodexUsage() }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
                 }
-                .scrollIndicators(.never)
-                UsageFlip(showsCost: pane.showsCost) {
-                    withAnimation(ybzMotion(YBZ.Timing.focus)) { pane.showsCost.toggle() }
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.opacity)
+            }
+            .scrollIndicators(.never)
+            UsageFlip(showsCost: pane.showsCost) {
+                withAnimation(ybzMotion(YBZ.Timing.focus)) { pane.showsCost.toggle() }
             }
         }
         .padding(YBZ.Space.s3)
@@ -1198,26 +1196,6 @@ private struct CodexUsage: View {
                 }
             }
         }
-    }
-}
-
-/// Both agents are turned off: say where to turn them on instead of showing an empty box.
-private struct UsageOff: View {
-    @EnvironmentObject private var model: IslandModel
-
-    var body: some View {
-        VStack(spacing: YBZ.Space.s2) {
-            Image(systemName: "gauge.with.dots.needle.33percent").ybzIcon(YBZ.Size.iconMedium).foregroundStyle(YBZ.Palette.textGhost)
-            Text("Limits are off").ybzText(.tab)
-            Text("Turn on Claude Code or Codex to see their limits and cost here.")
-                .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Button { model.openSettings(.agents) } label: {
-                Text("Open AI Agents Settings")
-            }
-            .buttonStyle(.ybzGhost)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

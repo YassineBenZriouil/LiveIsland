@@ -114,6 +114,7 @@ The island's **Accounts** tab has the same switch, with each tool's **Auto** but
 
 **Agents**
 - Every Claude Code and Codex session: working (with a timer), needs you, done, idle
+- Use only one? Pick **Claude Code**, **Codex** or **Both** when LiveIsland first opens, or later in **Settings › AI Agents**: the other disappears everywhere and its files aren't watched
 - Jump to a session in the app it runs in: VS Code, Cursor, Windsurf or Antigravity (the right window), Terminal or iTerm2 (the exact tab), or copy its resume command
 - Claude Code's and Codex's limits as rings (5 hours when the account has that limit, the week, each model's week), plus tokens this window and today
 - An optional sound when an agent finishes or asks you something

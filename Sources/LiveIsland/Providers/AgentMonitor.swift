@@ -6,7 +6,8 @@ import os
 private let log = Logger(subsystem: "com.ybz.liveisland", category: "agents")
 
 /// Watches Claude Code and Codex sessions through their transcripts. No setup or hooks:
-/// macOS file events say which file changed, and only the new bytes are read.
+/// macOS file events say which file changed, and only the new bytes are read. Only the agents
+/// the person uses are watched: a turned-off agent's folder costs nothing.
 @MainActor
 final class AgentMonitor {
     struct Snapshot: Equatable {
@@ -38,6 +39,8 @@ final class AgentMonitor {
     private var running = false
     /// Roots already queued for a rescan, so a burst of dropped events reads each once.
     private var rescanning: Set<String> = []
+    /// The agents in use, from Settings › AI Agents.
+    private var kinds: Set<AgentKind> = Set(AgentKind.allCases)
 
     nonisolated static let claudeRoot = home.appendingPathComponent(".claude/projects")
     nonisolated static let codexRoot = home.appendingPathComponent(".codex/sessions")
@@ -47,9 +50,10 @@ final class AgentMonitor {
     nonisolated static let home: URL = ProcessInfo.processInfo.environment["LIVEISLAND_AGENT_HOME"]
         .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FileManager.default.homeDirectoryForCurrentUser
 
-    func start() {
+    func start(kinds: Set<AgentKind>) {
+        self.kinds = kinds
         worker.queue.async { [worker] in
-            worker.loadRecent()
+            worker.loadRecent(kinds: kinds)
             let next = worker.snapshot(now: Date())
             DispatchQueue.main.async { self.publish(next) }
         }
@@ -57,6 +61,28 @@ final class AgentMonitor {
         startWatching()
         // States also change with time alone (working → waiting → idle).
         schedule(every: AgentTick.busy)
+    }
+
+    /// The agents in use changed: drop what a turned-off agent showed, read what a turned-on
+    /// one has, and watch only the folders still needed.
+    func setKinds(_ next: Set<AgentKind>) {
+        guard next != kinds else { return }
+        let added = next.subtracting(kinds)
+        kinds = next
+        guard running else { return }
+        log.notice("Watching \(next.map(\.rawValue).sorted().joined(separator: ", "), privacy: .public)")
+        worker.queue.async { [worker] in
+            worker.use(kinds: next, adding: added)
+            let next = worker.snapshot(now: Date())
+            DispatchQueue.main.async { self.publish(next) }
+        }
+        stopStream()
+        startWatching()
+    }
+
+    /// The session folders of the agents in use.
+    private var roots: [String] {
+        [(AgentKind.claude, Self.claudeRoot), (.codex, Self.codexRoot)].filter { kinds.contains($0.0) }.map(\.1.path)
     }
 
     func stop() {
@@ -115,7 +141,7 @@ final class AgentMonitor {
     }
 
     private func startWatching() {
-        let roots = [Self.claudeRoot, Self.codexRoot].map(\.path).filter { FileManager.default.fileExists(atPath: $0) }
+        let roots = self.roots.filter { FileManager.default.fileExists(atPath: $0) }
         watchedRoots = roots
         watchForMissingRoots()
         guard !roots.isEmpty else { return }
@@ -151,11 +177,11 @@ final class AgentMonitor {
 
     /// Claude Code or Codex may be installed after LiveIsland starts. Watching the home folder
     /// for that would wake on every file saved there, so check for the folder now and then:
-    /// one `stat` each half minute, and none once both are watched.
+    /// one `stat` each half minute, and none once every agent in use is watched.
     private func watchForMissingRoots() {
         rootRetry?.invalidate()
         rootRetry = nil
-        guard watchedRoots.count < 2 else { return }
+        guard running, watchedRoots.count < roots.count else { return }
         let timer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkForNewRoots() }
         }
@@ -165,7 +191,7 @@ final class AgentMonitor {
     }
 
     private func checkForNewRoots() {
-        let roots = [Self.claudeRoot, Self.codexRoot].map(\.path).filter { FileManager.default.fileExists(atPath: $0) }
+        let roots = self.roots.filter { FileManager.default.fileExists(atPath: $0) }
         let added = Set(roots).subtracting(watchedRoots)
         guard !added.isEmpty else { return }
         log.notice("Started watching \(added.count) new session folders")
@@ -187,6 +213,8 @@ private final class Worker: @unchecked Sendable {
     private var sessions: [String: Session] = [:]
     private var codexLimits: CodexLimits?
     private var lastPrune = Date()
+    /// The agents in use; the others are neither read nor reported.
+    private var kinds: Set<AgentKind> = []
 
     private struct Session {
         var kind: AgentKind
@@ -200,21 +228,44 @@ private final class Worker: @unchecked Sendable {
     private static let recent: TimeInterval = 30 * 60
     private static let tailBytes = 256 * 1024
 
-    func loadRecent() {
+    func loadRecent(kinds: Set<AgentKind>) {
         let now = Date()
         loadLedgers(now: now)
-        let claudeFiles = Self.files(under: AgentMonitor.claudeRoot, modifiedSince: now.addingTimeInterval(-UsageLedger.horizon))
-        let start = Date()
-        ledger.ingest(claudeFiles.map(\.url), now: now, concurrency: 4)
+        self.kinds = kinds
+        for kind in AgentKind.allCases where kinds.contains(kind) { load(kind, now: now) }
         ledgerReady = true
-        log.notice("Read \(claudeFiles.count) Claude transcripts in \(Date().timeIntervalSince(start), format: .fixed(precision: 2))s")
+    }
 
-        let codexFiles = Self.files(under: AgentMonitor.codexRoot, modifiedSince: now.addingTimeInterval(-7 * 86_400))
-        codexLedger.ingest(codexFiles.filter { now.timeIntervalSince($0.modified) < UsageLedger.horizon }.map(\.url), now: now)
-        // The newest Codex file holds the latest limits, even if the session is old.
-        if let newest = codexFiles.max(by: { $0.modified < $1.modified }) { readCodex(newest.url, modified: newest.modified) }
-        for file in claudeFiles + codexFiles where now.timeIntervalSince(file.modified) < Self.recent {
-            update(file.url.path, modified: file.modified)
+    /// Starts or stops reading an agent: one turned off leaves no session or limit behind, one
+    /// turned on is read the way a launch reads it (the ledgers skip what they already have).
+    func use(kinds next: Set<AgentKind>, adding added: Set<AgentKind>) {
+        kinds = next
+        sessions = sessions.filter { next.contains($0.value.kind) }
+        if !next.contains(.codex) { codexLimits = nil }
+        summaryCache.invalidate()
+        let now = Date()
+        for kind in AgentKind.allCases where added.contains(kind) { load(kind, now: now) }
+    }
+
+    private func load(_ kind: AgentKind, now: Date) {
+        switch kind {
+        case .claude:
+            let files = Self.files(under: AgentMonitor.claudeRoot, modifiedSince: now.addingTimeInterval(-UsageLedger.horizon))
+            let start = Date()
+            ledger.ingest(files.map(\.url), now: now, concurrency: 4)
+            summaryCache.invalidate()
+            log.notice("Read \(files.count) Claude transcripts in \(Date().timeIntervalSince(start), format: .fixed(precision: 2))s")
+            for file in files where now.timeIntervalSince(file.modified) < Self.recent {
+                update(file.url.path, modified: file.modified)
+            }
+        case .codex:
+            let files = Self.files(under: AgentMonitor.codexRoot, modifiedSince: now.addingTimeInterval(-7 * 86_400))
+            codexLedger.ingest(files.filter { now.timeIntervalSince($0.modified) < UsageLedger.horizon }.map(\.url), now: now)
+            // The newest Codex file holds the latest limits, even if the session is old.
+            if let newest = files.max(by: { $0.modified < $1.modified }) { readCodex(newest.url, modified: newest.modified) }
+            for file in files where now.timeIntervalSince(file.modified) < Self.recent {
+                update(file.url.path, modified: file.modified)
+            }
         }
     }
 
@@ -224,7 +275,7 @@ private final class Worker: @unchecked Sendable {
                 sessions[path] = nil
                 continue
             }
-            if path.hasPrefix(AgentMonitor.claudeRoot.path), ledgerReady {
+            if path.hasPrefix(AgentMonitor.claudeRoot.path), ledgerReady, kinds.contains(.claude) {
                 ledger.ingest(URL(fileURLWithPath: path))
                 summaryCache.invalidate()
             }
@@ -238,6 +289,7 @@ private final class Worker: @unchecked Sendable {
         let now = Date()
         let url = URL(fileURLWithPath: root, isDirectory: true)
         let isClaude = root == AgentMonitor.claudeRoot.path
+        guard kinds.contains(isClaude ? .claude : .codex) else { return }
         let files = Self.files(under: url, modifiedSince: now.addingTimeInterval(isClaude ? -UsageLedger.horizon : -Self.recent))
         if isClaude, ledgerReady {
             ledger.ingest(files.map(\.url), now: now, concurrency: 4)
@@ -261,7 +313,7 @@ private final class Worker: @unchecked Sendable {
         lastHostScan = now
         var claude: [String: SessionHost] = [:]
         var codex: [String: SessionHost] = [:]
-        for found in SessionHosts.scan() {
+        for found in SessionHosts.scan(kinds: kinds) {
             func keep(_ existing: SessionHost?) -> Bool { existing == nil || (existing?.tty == nil && found.host.tty != nil) }
             switch found.kind {
             case .claude:
@@ -319,15 +371,18 @@ private final class Worker: @unchecked Sendable {
             summaryCache.invalidate()
             lastPrune = now
         }
+        // A turned-off agent reports nothing, and its status line file isn't even looked at.
+        let claude = ledgerReady && kinds.contains(.claude)
+        let codex = ledgerReady && kinds.contains(.codex)
         return AgentMonitor.Snapshot(
             sessions: list,
-            usage: ledgerReady ? summaryCache.summary(now: now) { ledger.summary(now: now) } : nil,
-            claudeLimit: ledger.currentLimit(at: now),
-            codexLimits: codexLimits,
-            claudeLimits: readClaudeLimits()?.current(at: now),
-            usageHistory: ledgerReady ? ledger.history(days: 30, now: now) : [],
-            codexTodayTokens: ledgerReady ? codexLedger.todayTokens(now: now) : nil,
-            codexHistory: ledgerReady ? codexLedger.history(days: 30, now: now) : [])
+            usage: claude ? summaryCache.summary(now: now) { ledger.summary(now: now) } : nil,
+            claudeLimit: claude ? ledger.currentLimit(at: now) : nil,
+            codexLimits: codex ? codexLimits : nil,
+            claudeLimits: claude ? readClaudeLimits()?.current(at: now) : nil,
+            usageHistory: claude ? ledger.history(days: 30, now: now) : [],
+            codexTodayTokens: codex ? codexLedger.todayTokens(now: now) : nil,
+            codexHistory: codex ? codexLedger.history(days: 30, now: now) : [])
     }
 
     // MARK: - Saved usage
@@ -380,13 +435,13 @@ private final class Worker: @unchecked Sendable {
     }
 
     private func update(_ path: String, modified: Date) {
-        if path.hasPrefix(AgentMonitor.claudeRoot.path) {
+        if path.hasPrefix(AgentMonitor.claudeRoot.path), kinds.contains(.claude) {
             // Subagent transcripts live beside their parent; the parent already shows the work.
             let name = URL(fileURLWithPath: path).lastPathComponent
             guard !path.contains("/subagents/"), !name.hasPrefix("agent-") else { return }
             let tail = ClaudeTranscript.tail(of: Self.lastLines(of: path))
             sessions[path] = Session(kind: .claude, modified: modified, claudeTail: tail)
-        } else if path.hasPrefix(AgentMonitor.codexRoot.path) {
+        } else if path.hasPrefix(AgentMonitor.codexRoot.path), kinds.contains(.codex) {
             readCodex(URL(fileURLWithPath: path), modified: modified)
         }
     }

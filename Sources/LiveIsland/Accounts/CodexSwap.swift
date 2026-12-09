@@ -94,7 +94,17 @@ final class CodexSwapController: ObservableObject {
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex").path
     }
 
+    /// Running: off while the person doesn't use Codex, so nothing is polled or run for it.
+    private(set) var isStarted = false
+    /// Bumped on every start and stop, so a start's setup still running when the agent is
+    /// turned off (or off and on again) doesn't start a second loop.
+    private var generation = 0
+
     func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        generation += 1
+        let generation = generation
         locate()
         Task {
             await ClaudeCLI.loadShellPath()
@@ -104,8 +114,9 @@ final class CodexSwapController: ObservableObject {
             countLegacyLogins()
             removeImportFolders()
             await endOrphanedLoops()
-            // Only once it's there: a Mac without it has nothing to start yet.
-            if autoSwitch, executable != nil { startAuto() }
+            // Only once it's there: a Mac without it has nothing to start yet. Not if it was
+            // stopped meanwhile (the agent turned off).
+            if isStarted, generation == self.generation, autoSwitch, executable != nil { startAuto() }
         }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -118,10 +129,23 @@ final class CodexSwapController: ObservableObject {
         }
     }
 
+    /// Stops polling and the `auto` loop. The automatic switching setting stays as the person
+    /// left it, for when the agent is turned on again.
+    /// For an agent that's off: a loop a crash left running would keep switching it, so end it
+    /// at launch all the same.
+    func endLeftoverLoops() {
+        Task { await endOrphanedLoops() }
+    }
+
     func stop() {
+        isStarted = false
+        generation += 1
         refreshTimer?.invalidate()
+        refreshTimer = nil
         stopping = true
         stopAuto()
+        accounts = nil
+        onAccounts?(nil)
     }
 
     // MARK: - Finding and installing
@@ -229,6 +253,7 @@ final class CodexSwapController: ObservableObject {
     // MARK: - Accounts and settings
 
     func refresh() async {
+        guard isStarted else { return }
         locate()
         guard executable != nil else {
             accounts = nil
@@ -246,6 +271,8 @@ final class CodexSwapController: ObservableObject {
         let hasAccounts = CodexSwapJSON.accounts(list: list.output)?.isEmpty == false
         let usage = hasAccounts ? await ccswap(["codex", "usage", "--json"], quiet: true, timeout: 90) : nil
         let parsed = CodexSwapJSON.accounts(list: list.output, usage: usage?.status == 0 ? usage?.output : nil, readAt: Date())
+        // Turned off while it asked: the list stays gone.
+        guard isStarted else { return }
         // Keep the last readings when OpenAI didn't answer this time.
         accounts = parsed.map { fresh in
             fresh.map { account in

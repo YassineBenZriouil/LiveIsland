@@ -21,8 +21,9 @@ enum SessionHosts {
 
     private static let multiplexers: Set<String> = ["tmux", "screen"]
 
-    /// One read of the whole process table, then a few calls per agent found.
-    static func scan() -> [Found] {
+    /// One read of the whole process table, then a few calls per agent found. Only the agents
+    /// in use are looked for.
+    static func scan(kinds: Set<AgentKind> = Set(AgentKind.allCases)) -> [Found] {
         var parents: [pid_t: pid_t] = [:]
         var names: [pid_t: String] = [:]
         var agents: [(pid: pid_t, kind: AgentKind, tty: String?)] = []
@@ -40,11 +41,11 @@ enum SessionHosts {
             }
             let kind: AgentKind
             switch name {
-            case "claude": kind = .claude
-            case "codex": kind = .codex
+            case "claude" where kinds.contains(.claude): kind = .claude
+            case "codex" where kinds.contains(.codex): kind = .codex
             // Claude Code's native install runs ~/.local/share/claude/versions/2.1.308, so the
             // kernel calls it "2.1.308"; it's still started as "claude".
-            case _ where isVersionNumber(name) && firstArgument(of: pid).map({ ($0 as NSString).lastPathComponent }) == "claude":
+            case _ where kinds.contains(.claude) && isVersionNumber(name) && firstArgument(of: pid).map({ ($0 as NSString).lastPathComponent }) == "claude":
                 kind = .claude
             default: continue
             }

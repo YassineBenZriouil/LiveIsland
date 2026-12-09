@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Every Claude and Codex account used on this Mac, with the limits it reports (5 hours only
 /// when it has that limit, the week, each model's week), and a Switch button when switching
-/// is set up.
+/// is set up. Only the agents in use (Settings › AI Agents): with one, the picker goes.
 struct AccountsPage: View {
     @EnvironmentObject private var model: IslandModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -13,7 +13,13 @@ struct AccountsPage: View {
         let state = model.accountsState
         VStack(alignment: .leading, spacing: YBZ.Space.s2) {
             HStack(spacing: YBZ.Space.s2) {
-                KindPicker()
+                if let only = model.agentChoice.only {
+                    Label("\(only.displayName) accounts", systemImage: AgentAvatar.symbol(only))
+                        .ybzText(.tab).foregroundStyle(YBZ.Palette.textSecondary)
+                        .padding(.leading, YBZ.Space.s1)
+                } else {
+                    KindPicker()
+                }
                 Spacer(minLength: YBZ.Space.s2)
                 if let message = state.message {
                     // Red only for a failure; a success says itself in grey.
@@ -35,7 +41,7 @@ struct AccountsPage: View {
                     Image(systemName: "person.2").ybzText(.heading).foregroundStyle(YBZ.Palette.textGhost)
                         .accessibilityHidden(true)
                     Text("No accounts yet").ybzText(.title)
-                    Text("Use Claude Code or Codex once and the account shows up here. Log in to more with /login or codex login.")
+                    Text(emptyText)
                         .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).multilineTextAlignment(.center)
                     if model.hasNoSwitcher {
                         Button { model.openSettings(.accounts) } label: {
@@ -43,18 +49,18 @@ struct AccountsPage: View {
                         }
                         .buttonStyle(.ybzPrimary)
                         .padding(.top, YBZ.Space.s1)
-                        .help("claude-swap and ccswap switch accounts, by hand or before one runs out")
+                        .help("\(model.agentChoice.switchers) \(model.agentChoice == .both ? "switch" : "switches") accounts, by hand or before one runs out")
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                let codex = model.accountsKind == .codex
+                let codex = model.agentChoice.pick(model.accountsKind) == .codex
                 ScrollView {
                     VStack(alignment: .leading, spacing: YBZ.Space.s2) {
                         if codex {
                             CodexSwapHeader(swap: model.codexSwap)
                             if state.codexAccounts.isEmpty {
-                                Text("Use Codex once and its account shows up here. Add more in Settings › Accounts › Codex.")
+                                Text("Use Codex once and its account shows up here. Add more in Settings › Accounts\(model.agentChoice == .both ? " › Codex" : "").")
                                     .ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted).padding(.top, YBZ.Space.s2)
                             }
                             ForEach(state.codexAccounts) { account in
@@ -72,6 +78,15 @@ struct AccountsPage: View {
             }
         }
         .animation(YBZ.Timing.reduced(YBZ.Timing.dialog, reduceMotion), value: state.message)
+    }
+
+    /// Names only the agents in use, and how each logs in to more.
+    private var emptyText: String {
+        switch model.agentChoice {
+        case .claude: return "Use Claude Code once and the account shows up here. Log in to more with /login."
+        case .codex: return "Use Codex once and the account shows up here. Log in to more with codex login."
+        case .both: return "Use Claude Code or Codex once and the account shows up here. Log in to more with /login or codex login."
+        }
     }
 }
 
@@ -204,7 +219,7 @@ private struct CodexSwapHeader: View {
                     Label("Set up ccswap", systemImage: "arrow.left.arrow.right")
                 }
                 .buttonStyle(.ybzGhost)
-                .help("ccswap switches your Codex accounts: install it in Settings › Accounts › Codex")
+                .help("ccswap switches your Codex accounts: install it in Settings › Accounts\(model.agentChoice == .both ? " › Codex" : "")")
             } else {
                 Chip(text: "ccswap")
                 Button { swap.autoSwitch.toggle() } label: {
@@ -288,7 +303,7 @@ private struct AccountRow: View {
             ProgressView().controlSize(.small).frame(width: 64).accessibilityLabel("Switching")
         } else if account.needsLogin {
             Chip(text: "Sign in again", tone: .strong)
-                .help(account.kind == .codex ? "Sign in to \(account.identity.email) again in Settings › Accounts › Codex" : "Log in to \(account.identity.email) once with /login in Claude Code")
+                .help(account.kind == .codex ? "Sign in to \(account.identity.email) again in Settings › Accounts\(model.agentChoice == .both ? " › Codex" : "")" : "Log in to \(account.identity.email) once with /login in Claude Code")
         } else if account.switcher != nil {
             // The best account's Switch is the page's primary action; the others are ghost.
             Button { model.switchAccount(account) } label: {
@@ -300,7 +315,7 @@ private struct AccountRow: View {
             .accessibilityLabel(isBest ? "Switch, the account with the most room" : "Switch to this account")
         } else if account.kind == .codex ? model.accountsState.ccswapInstalled : model.accountsState.claudeSwapInstalled {
             Text(account.kind == .codex ? "Not in ccswap" : "Not in claude-swap").ybzText(.caption).foregroundStyle(YBZ.Palette.textMuted)
-                .help(account.kind == .codex ? "Add it in Settings › Accounts › Codex" : "Add it in Settings › Accounts")
+                .help(account.kind == .codex ? "Add it in Settings › Accounts\(model.agentChoice == .both ? " › Codex" : "")" : "Add it in Settings › Accounts")
         }
     }
 }

@@ -22,17 +22,26 @@ final class Diagnostics: ObservableObject {
     /// Whether the card is open (kept here: SwiftUI's @State needs Xcode's plugins).
     @Published var isExpanded = false
 
-    func check(claude: ClaudeSwapController, codex: CodexSwapController) {
+    /// Checks only what the agents in use need: a turned-off agent's tools aren't looked at.
+    func check(claude: ClaudeSwapController, codex: CodexSwapController, choice: AgentChoice) {
         guard !isChecking else { return }
         isChecking = true
         Task {
             await ClaudeCLI.loadShellPath()
-            var rows = [pathRow(), installerRow(),
-                        toolRow(id: "cswap", name: "claude-swap", path: claude.executable, version: claude.version),
-                        toolRow(id: "ccswap", name: "ccswap", path: codex.executable, version: codex.version),
-                        claudeRow(), jqRow(), statusLineRow()]
-            rows.append(await loopRow(id: "cswap-loop", name: "cswap auto", pattern: "(^|[/ ])cswap auto", mark: nil))
-            rows.append(await loopRow(id: "ccswap-loop", name: "ccswap codex auto", pattern: "ccswap codex auto", mark: "ccswap"))
+            var rows = [pathRow(), installerRow()]
+            if choice.includes(.claude) {
+                rows.append(toolRow(id: "cswap", name: "claude-swap", path: claude.executable, version: claude.version))
+            }
+            if choice.includes(.codex) {
+                rows.append(toolRow(id: "ccswap", name: "ccswap", path: codex.executable, version: codex.version))
+            }
+            if choice.includes(.claude) {
+                rows += [claudeRow(), jqRow(), statusLineRow()]
+                rows.append(await loopRow(id: "cswap-loop", name: "cswap auto", pattern: "(^|[/ ])cswap auto", mark: nil))
+            }
+            if choice.includes(.codex) {
+                rows.append(await loopRow(id: "ccswap-loop", name: "ccswap codex auto", pattern: "ccswap codex auto", mark: "ccswap"))
+            }
             self.rows = rows
             checkedAt = Date()
             isChecking = false
@@ -153,13 +162,14 @@ struct DiagnosticsCard: View {
     @ObservedObject var diagnostics: Diagnostics
     let claude: ClaudeSwapController
     let codex: CodexSwapController
+    let choice: AgentChoice
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: YBZ.Space.s3) {
             Button {
                 withAnimation(YBZ.Timing.reduced(YBZ.Timing.focus, reduceMotion)) { diagnostics.isExpanded.toggle() }
-                if diagnostics.isExpanded { diagnostics.check(claude: claude, codex: codex) }
+                if diagnostics.isExpanded { diagnostics.check(claude: claude, codex: codex, choice: choice) }
             } label: {
                 HStack(spacing: YBZ.Space.s2) {
                     Image(systemName: "stethoscope").font(.system(size: YBZ.Size.iconSmall, weight: .medium))
@@ -176,7 +186,8 @@ struct DiagnosticsCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("PATH, uv and pipx, the switchers, jq, the status line and auto loops")
+            .help(choice.includes(.claude) ? "PATH, uv and pipx, the switchers, jq, the status line and auto loops"
+                                           : "PATH, uv and pipx, ccswap and its auto loop")
             if diagnostics.isExpanded {
                 if diagnostics.rows.isEmpty {
                     HStack(spacing: YBZ.Space.s2) {
@@ -198,7 +209,7 @@ struct DiagnosticsCard: View {
                     }
                 }
                 HStack(spacing: YBZ.Space.s2) {
-                    Button("Check Again") { diagnostics.check(claude: claude, codex: codex) }
+                    Button("Check Again") { diagnostics.check(claude: claude, codex: codex, choice: choice) }
                         .disabled(diagnostics.isChecking)
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -217,6 +228,10 @@ struct DiagnosticsCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(Card(padding: YBZ.Space.s5))
+        // Rows about a turned-off agent go with it.
+        .onChange(of: choice) { _, _ in
+            if diagnostics.isExpanded { diagnostics.check(claude: claude, codex: codex, choice: choice) }
+        }
     }
 
     private var warnings: Int { diagnostics.rows.filter { $0.state == .warning }.count }

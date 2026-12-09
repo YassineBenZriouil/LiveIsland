@@ -40,8 +40,13 @@ final class AccountsMonitor {
     private var latestCodexLimits: CodexLimits?
     /// Asked for more often while the Accounts page is open.
     var isVisible = false
+    /// The agents in use: a turned-off one's login and limits aren't read, and it lists no accounts.
+    var kinds: Set<AgentKind> = Set(AgentKind.allCases) {
+        didSet { if kinds != oldValue { refresh() } }
+    }
 
     func start() {
+        timer?.invalidate()
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -62,15 +67,15 @@ final class AccountsMonitor {
 
     func refresh() {
         let input = Worker.Input(claudeSwap: claudeSwap, ccswap: ccswap, limits: latestLimits, notice: latestNotice,
-                                 codexLimits: latestCodexLimits)
+                                 codexLimits: latestCodexLimits, kinds: kinds)
         queue.async { [weak self, worker] in
             let accounts = worker.tick(input, now: Date())
             DispatchQueue.main.async {
                 guard let self else { return }
                 var next = self.snapshot
                 (next.accounts, next.codexAccounts) = accounts
-                next.claudeSwapInstalled = self.claudeSwap != nil
-                next.ccswapInstalled = self.ccswap != nil
+                next.claudeSwapInstalled = input.kinds.contains(.claude) && self.claudeSwap != nil
+                next.ccswapInstalled = input.kinds.contains(.codex) && self.ccswap != nil
                 self.publish(next)
             }
         }
@@ -113,6 +118,7 @@ private final class Worker: @unchecked Sendable {
         var limits: UsageLimits?
         var notice: ClaudeLimitNotice?
         var codexLimits: CodexLimits?
+        var kinds: Set<AgentKind>
     }
 
     private var book: AccountBook
@@ -154,13 +160,23 @@ private final class Worker: @unchecked Sendable {
     }
 
     func tick(_ input: Input, now: Date) -> (claude: [Account], codex: [Account]) {
-        let before = book, codexBefore = codexBook
+        (input.kinds.contains(.claude) ? tickClaude(input, now: now) : [],
+         input.kinds.contains(.codex) ? tickCodex(input, now: now) : [])
+    }
+
+    private func tickCodex(_ input: Input, now: Date) -> [Account] {
+        let codexBefore = codexBook
         followCodex(now: now)
         if let limits = input.codexLimits, limits.observedAt != recordedCodexLimits,
            codexBook.record(limits.usageLimits, sessionStartedAt: started(limits.session)) {
             recordedCodexLimits = limits.observedAt
         }
         if codexBook != codexBefore { save(codexBook, as: "codex") }
+        return CodexAccounts.merge(book: codexBook, ccswap: input.ccswap, now: now)
+    }
+
+    private func tickClaude(_ input: Input, now: Date) -> [Account] {
+        let before = book
         followActiveAccount(now: now)
         // A report that can't be placed yet is tried again on every tick: its reset times may
         // become known, or it may be repeated by a newer session.
@@ -173,8 +189,7 @@ private final class Worker: @unchecked Sendable {
         }
         if book != before { save(book, as: "claude") }
         let managed = input.claudeSwap.flatMap { $0.isEmpty ? nil : $0 }
-        return (ClaudeAccounts.merge(book: book, claudeSwap: managed, switcher: managed == nil ? nil : .claudeSwap, now: now),
-                CodexAccounts.merge(book: codexBook, ccswap: input.ccswap, now: now))
+        return ClaudeAccounts.merge(book: book, claudeSwap: managed, switcher: managed == nil ? nil : .claudeSwap, now: now)
     }
 
 

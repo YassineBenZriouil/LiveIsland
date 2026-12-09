@@ -92,7 +92,17 @@ final class ClaudeSwapController: ObservableObject {
         autoSwitch = UserDefaults.standard.bool(forKey: Self.autoKey)
     }
 
+    /// Running: off while the person doesn't use Claude Code, so nothing is polled or run for it.
+    private(set) var isStarted = false
+    /// Bumped on every start and stop, so a start's setup still running when the agent is
+    /// turned off (or off and on again) doesn't start a second loop.
+    private var generation = 0
+
     func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        generation += 1
+        let generation = generation
         // Before anything else can start a loop and write its own record.
         endOrphanedLoop()
         locate()
@@ -102,8 +112,9 @@ final class ClaudeSwapController: ObservableObject {
             await refresh()
             await loadSettings()
             await checkLegacyLogins()
-            // Only once it's there: a Mac without it has nothing to start yet.
-            if autoSwitch, executable != nil { startAuto() }
+            // Only once it's there: a Mac without it has nothing to start yet. Not if it was
+            // stopped meanwhile (the agent turned off).
+            if isStarted, generation == self.generation, autoSwitch, executable != nil { startAuto() }
         }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -118,10 +129,23 @@ final class ClaudeSwapController: ObservableObject {
 
     private var minutes = 0
 
+    /// Stops polling and the `auto` loop. The automatic switching setting stays as the person
+    /// left it, for when the agent is turned on again.
+    /// For an agent that's off: a loop a crash left running would keep switching it, so end it
+    /// at launch all the same.
+    func endLeftoverLoops() {
+        endOrphanedLoop()
+    }
+
     func stop() {
+        isStarted = false
+        generation += 1
         refreshTimer?.invalidate()
+        refreshTimer = nil
         stopping = true
         stopAuto()
+        accounts = nil
+        onAccounts?(nil)
     }
 
     // MARK: - Finding and installing
@@ -217,6 +241,7 @@ final class ClaudeSwapController: ObservableObject {
     // MARK: - Accounts and settings
 
     func refresh() async {
+        guard isStarted else { return }
         locate()
         guard executable != nil else {
             accounts = nil
@@ -230,6 +255,8 @@ final class ClaudeSwapController: ObservableObject {
             if result.status != 0 { log.error("cswap list failed (exit \(result.status, privacy: .public))") }
             return
         }
+        // Turned off while it asked: the list stays gone.
+        guard isStarted else { return }
         accounts = list
         onAccounts?(list)
     }

@@ -56,9 +56,10 @@ final class SettingsNavigation: ObservableObject {
 
     /// "codex", "console", "codex/console", "claude/automatic"…: the tool and the tab.
     /// Without a tool, a link means Claude Code's (as `settings/accounts/console` always has).
-    func open(accounts anchor: String?) {
+    func open(accounts anchor: String?, choice: AgentChoice) {
         let parts = (anchor ?? "").lowercased().split(separator: "/").map(String.init)
-        accountsKind = parts.compactMap(AgentKind.init(rawValue:)).first ?? (parts.isEmpty ? accountsKind : .claude)
+        // Never the page of an agent that's turned off: the one in use instead.
+        accountsKind = choice.pick(parts.compactMap(AgentKind.init(rawValue:)).first ?? (parts.isEmpty ? accountsKind : .claude))
         accountsTab = parts.compactMap(AccountsTab.init(rawValue:)).first ?? .accounts
     }
 }
@@ -72,7 +73,7 @@ final class SettingsWindowController {
 
     func show(model: IslandModel, section: SettingsSection, anchor: String? = nil) {
         navigation.section = section
-        if section == .accounts { navigation.open(accounts: anchor) } else { navigation.anchor = anchor }
+        if section == .accounts { navigation.open(accounts: anchor, choice: model.agentChoice) } else { navigation.anchor = anchor }
         if window == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -152,7 +153,7 @@ private struct SettingsSidebar: View {
                     ForEach(group.sections) { section in
                         SidebarRow(section: section, isSelected: (navigation.section ?? .general) == section) {
                             if section == .updates { UpdateBadge(updater: model.updater) }
-                            if section == .accounts { AutoBadge(claude: model.claudeSwap, codex: model.codexSwap) }
+                            if section == .accounts { AutoBadge(claude: model.claudeSwap, codex: model.codexSwap, choice: model.agentChoice) }
                         }
                     }
                 }
@@ -488,7 +489,7 @@ private struct IslandPage: View {
             }
             Section {
                 ToggleRow(symbol: "music.note", title: "Now Playing", detail: "Artwork, waveform and controls", isOn: $model.showMedia)
-                ToggleRow(symbol: "sparkles", title: "AI Agents", detail: "Claude Code and Codex at work", isOn: $model.showAgents)
+                ToggleRow(symbol: "sparkles", title: "AI Agents", detail: "\(model.agentChoice.names) at work", isOn: $model.showAgents)
                 ToggleRow(symbol: "phone", title: "Calls, Microphone & Camera", detail: "FaceTime, Zoom, Teams and more", isOn: $model.showCalls)
                 ToggleRow(symbol: "airpodspro", title: "AirPods & Charging", detail: "Battery levels when they connect", isOn: $model.showDevices)
                 ToggleRow(symbol: "calendar", title: "Calendar", detail: "Events starting within 10 minutes", isOn: $model.showCalendar)
@@ -615,6 +616,8 @@ private struct TabOrderRow: View {
 /// A small, still picture of the island, so the page shows what it changes. The island always
 /// draws dark (it sits on the black notch), so its preview does too.
 private struct IslandPreview: View {
+    @EnvironmentObject private var model: IslandModel
+
     var body: some View {
         HStack(spacing: 0) {
             RoundedRectangle(cornerRadius: YBZ.Radius.chip, style: .continuous)
@@ -623,7 +626,7 @@ private struct IslandPreview: View {
                 .overlay(Image(systemName: "music.note").font(.system(size: YBZ.Space.s3, weight: .bold)).foregroundStyle(YBZ.Palette.textPrimary))
             Spacer()
             HStack(spacing: YBZ.Space.s2) {
-                AgentGlyph(kind: .claude, size: 11)
+                AgentGlyph(kind: model.agentChoice.kinds[0], size: 11)
                 Image(systemName: "waveform").font(.system(size: YBZ.Size.iconSmall, weight: .bold)).foregroundStyle(YBZ.Palette.textPrimary)
             }
         }
@@ -720,8 +723,11 @@ private struct AgentsSettingsPage: View {
         Form {
             Section { PageHeader(section: .agents, detail: "Follow coding agents from the notch: who's working, who needs you, and how much is left.") }
             Section {
-                agentToggle(.claude, detail: "Sessions from ~/.claude/projects", isOn: $model.showClaude)
-                agentToggle(.codex, detail: "Sessions from ~/.codex/sessions", isOn: $model.showCodex)
+                HStack(spacing: YBZ.Space.s3) {
+                    RowLabel(symbol: "sparkles", title: "Agents you use", detail: agentsDetail)
+                    Spacer(minLength: YBZ.Space.s2)
+                    AgentChoicePicker(selection: model.agentChoice) { model.chooseAgents($0) }
+                }
                 ToggleRow(symbol: "speaker.wave.2", title: "Play a sound",
                           detail: "When an agent finishes, or stops to ask you something", isOn: $model.agentSounds)
                 ToggleRow(symbol: "bell.badge", title: "Notify when the island is hidden",
@@ -736,85 +742,8 @@ private struct AgentsSettingsPage: View {
                 SettingsSectionTitle("Agents")
             }
             AccountsShortcutSection()
-            Section {
-                if model.agents.claudeLimits == nil, let jq = ClaudeStatusLine.missingJQNote {
-                    SettingsNotice(text: jq, symbol: "exclamationmark.triangle")
-                }
-                if ClaudeStatusLine.needsUpdate {
-                    VStack(alignment: .leading, spacing: YBZ.Space.s2) {
-                        Text("Your status line has LiveIsland's lines from an earlier version, which don't say which session reported the limits. Update them so each account gets its own numbers.")
-                            .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
-                        Button("Update My Status Line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
-                    }
-                }
-                if let limits = model.agents.claudeLimits {
-                    ForEach(limits.windows, id: \.windowMinutes) { window in
-                        LabeledContent {
-                            HStack(spacing: YBZ.Space.s2) {
-                                YBZProgressBar(value: min(window.usedPercent, 100) / 100, isError: window.usedPercent >= 100)
-                                    .frame(width: 140)
-                                Text("\(Int(window.usedPercent.rounded()))%").ybzText(.body, numbers: true)
-                                    .foregroundStyle(YBZ.Palette.textPrimary)
-                                    .frame(width: 40, alignment: .trailing)
-                            }
-                        } label: {
-                            Text(window.windowMinutes == 300 ? "5-hour limit" : "Weekly limit").ybzText(.body)
-                        }
-                    }
-                    LabeledContent {
-                        Text(limits.observedAt, format: .relative(presentation: .named))
-                            .ybzText(.body, numbers: true).foregroundStyle(YBZ.Palette.textSecondary)
-                    } label: {
-                        Text("Updated").ybzText(.body)
-                    }
-                } else if ClaudeStatusLine.isInstalled {
-                    SettingsNotice(text: "Added to your status line. The numbers appear after Claude Code's next reply.",
-                                   symbol: "checkmark.circle.fill")
-                } else {
-                    VStack(alignment: .leading, spacing: YBZ.Space.s3) {
-                        Text("Claude Code shares its usage limits, in percent, only with its status line. LiveIsland can add three lines to your status line script that pass them on; your script keeps working as before, and a copy of it is saved first.")
-                            .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: YBZ.Space.s2) {
-                            Button("Add to My Status Line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
-                            Button("Copy the Lines") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(ClaudeStatusLine.block, forType: .string)
-                            }
-                            .buttonStyle(.ybzGhost)
-                        }
-                        if let note = model.statusLineNote {
-                            Text(note).ybzText(.caption).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        Text("They go inside the status line script, after it reads its input. Typed into a terminal they do nothing: there's no input there.")
-                            .settingsDetail().fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.vertical, YBZ.Space.s1)
-                }
-                // Numbers land on an account only from a session started after the latest
-                // switch, or when they match its reset times: say so, not "the last one used".
-                Text("These are the latest numbers Claude Code reported, from the account it was using. With several accounts, each one keeps its own: the island and the Accounts tab show the account in use, with numbers from sessions started after you switched to it.")
-                    .settingsDetail().fixedSize(horizontal: false, vertical: true)
-            } header: {
-                SettingsSectionTitle("Claude Code limits")
-            }
-            if let usage = model.agents.usage {
-                Section {
-                    valueRow("This 5-hour window", "\(Format.tokens(usage.windowTokens)) · \(usage.windowRequests) replies")
-                    valueRow("Today", "\(Format.tokens(usage.todayTokens)) · \(usage.todayRequests) replies")
-                    valueRow("Today by kind", "In \(Format.tokens(usage.today.input)) · Out \(Format.tokens(usage.today.output)) · Cache write \(Format.tokens(usage.today.cacheWrite)) · Cache read \(Format.tokens(usage.today.cacheRead))")
-                    valueRow("Estimated cost today", Format.cost(usage.todayCost))
-                    if usage.windowStart != nil {
-                        valueRow("Estimated cost this window", Format.cost(usage.windowCost))
-                    }
-                    let report = UsageReport(history: model.agents.usageHistory)
-                    if !report.isEmpty {
-                        valueRow("Last 30 days", "\(Format.cost(report.cost)) · \(Format.tokens(report.tokens)) tokens")
-                    }
-                    Text("Estimates at API list prices, cache reads left out of the token counts. A subscription isn't billed per token. A \"+\" means some replies came from a model without a known price.")
-                        .settingsDetail().fixedSize(horizontal: false, vertical: true)
-                } header: {
-                    SettingsSectionTitle("Claude Code tokens")
-                }
+            if model.showClaude {
+                claudeSections
             }
             if model.showCodex, let tokens = model.agents.codexTodayTokens {
                 Section {
@@ -827,6 +756,100 @@ private struct AgentsSettingsPage: View {
         }
     }
 
+    /// Where the agents in use keep their sessions. The other agent goes from everywhere, so
+    /// this doesn't name it either.
+    private var agentsDetail: String {
+        switch model.agentChoice {
+        case .claude: return "Sessions from ~/.claude/projects. Only Claude Code shows in LiveIsland."
+        case .codex: return "Sessions from ~/.codex/sessions. Only Codex shows in LiveIsland."
+        case .both: return "Sessions from ~/.claude/projects and ~/.codex/sessions"
+        }
+    }
+
+    /// Claude Code's limits (through its status line) and its token use.
+    @ViewBuilder private var claudeSections: some View {
+        Section {
+            if model.agents.claudeLimits == nil, let jq = ClaudeStatusLine.missingJQNote {
+                SettingsNotice(text: jq, symbol: "exclamationmark.triangle")
+            }
+            if ClaudeStatusLine.needsUpdate {
+                VStack(alignment: .leading, spacing: YBZ.Space.s2) {
+                    Text("Your status line has LiveIsland's lines from an earlier version, which don't say which session reported the limits. Update them so each account gets its own numbers.")
+                        .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    Button("Update My Status Line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
+                }
+            }
+            if let limits = model.agents.claudeLimits {
+                ForEach(limits.windows, id: \.windowMinutes) { window in
+                    LabeledContent {
+                        HStack(spacing: YBZ.Space.s2) {
+                            YBZProgressBar(value: min(window.usedPercent, 100) / 100, isError: window.usedPercent >= 100)
+                                .frame(width: 140)
+                            Text("\(Int(window.usedPercent.rounded()))%").ybzText(.body, numbers: true)
+                                .foregroundStyle(YBZ.Palette.textPrimary)
+                                .frame(width: 40, alignment: .trailing)
+                        }
+                    } label: {
+                        Text(window.windowMinutes == 300 ? "5-hour limit" : "Weekly limit").ybzText(.body)
+                    }
+                }
+                LabeledContent {
+                    Text(limits.observedAt, format: .relative(presentation: .named))
+                        .ybzText(.body, numbers: true).foregroundStyle(YBZ.Palette.textSecondary)
+                } label: {
+                    Text("Updated").ybzText(.body)
+                }
+            } else if ClaudeStatusLine.isInstalled {
+                SettingsNotice(text: "Added to your status line. The numbers appear after Claude Code's next reply.",
+                               symbol: "checkmark.circle.fill")
+            } else {
+                VStack(alignment: .leading, spacing: YBZ.Space.s3) {
+                    Text("Claude Code shares its usage limits, in percent, only with its status line. LiveIsland can add three lines to your status line script that pass them on; your script keeps working as before, and a copy of it is saved first.")
+                        .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: YBZ.Space.s2) {
+                        Button("Add to My Status Line") { model.installStatusLine() }.buttonStyle(.ybzPrimary)
+                        Button("Copy the Lines") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(ClaudeStatusLine.block, forType: .string)
+                        }
+                        .buttonStyle(.ybzGhost)
+                    }
+                    if let note = model.statusLineNote {
+                        Text(note).ybzText(.caption).foregroundStyle(YBZ.Palette.textSecondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("They go inside the status line script, after it reads its input. Typed into a terminal they do nothing: there's no input there.")
+                        .settingsDetail().fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, YBZ.Space.s1)
+            }
+            // Numbers land on an account only from a session started after the latest
+            // switch, or when they match its reset times: say so, not "the last one used".
+            Text("These are the latest numbers Claude Code reported, from the account it was using. With several accounts, each one keeps its own: the island and the Accounts tab show the account in use, with numbers from sessions started after you switched to it.")
+                .settingsDetail().fixedSize(horizontal: false, vertical: true)
+        } header: {
+            SettingsSectionTitle("Claude Code limits")
+        }
+        if let usage = model.agents.usage {
+            Section {
+                valueRow("This 5-hour window", "\(Format.tokens(usage.windowTokens)) · \(usage.windowRequests) replies")
+                valueRow("Today", "\(Format.tokens(usage.todayTokens)) · \(usage.todayRequests) replies")
+                valueRow("Today by kind", "In \(Format.tokens(usage.today.input)) · Out \(Format.tokens(usage.today.output)) · Cache write \(Format.tokens(usage.today.cacheWrite)) · Cache read \(Format.tokens(usage.today.cacheRead))")
+                valueRow("Estimated cost today", Format.cost(usage.todayCost))
+                if usage.windowStart != nil {
+                    valueRow("Estimated cost this window", Format.cost(usage.windowCost))
+                }
+                let report = UsageReport(history: model.agents.usageHistory)
+                if !report.isEmpty {
+                    valueRow("Last 30 days", "\(Format.cost(report.cost)) · \(Format.tokens(report.tokens)) tokens")
+                }
+                Text("Estimates at API list prices, cache reads left out of the token counts. A subscription isn't billed per token. A \"+\" means some replies came from a model without a known price.")
+                    .settingsDetail().fixedSize(horizontal: false, vertical: true)
+            } header: {
+                SettingsSectionTitle("Claude Code tokens")
+            }
+        }
+    }
+
     /// A label and its number, the number in tabular figures (it updates in place).
     private func valueRow(_ title: String, _ value: String) -> some View {
         LabeledContent {
@@ -834,19 +857,6 @@ private struct AgentsSettingsPage: View {
         } label: {
             Text(title).ybzText(.body).foregroundStyle(YBZ.Palette.textPrimary)
         }
-    }
-
-    private func agentToggle(_ kind: AgentKind, detail: String, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            HStack(spacing: YBZ.Space.s3) {
-                AgentAvatar(kind: kind, state: .idle, size: 28)
-                VStack(alignment: .leading, spacing: YBZ.Space.half) {
-                    Text(kind.displayName).ybzText(.body).foregroundStyle(YBZ.Palette.textPrimary)
-                    Text(detail).settingsDetail()
-                }
-            }
-        }
-        .toggleStyle(.ybz)
     }
 }
 
@@ -1059,10 +1069,10 @@ private struct SwitchingSetUpSection: View {
     @ObservedObject var codex: CodexSwapController
 
     var body: some View {
-        if claude.executable == nil && codex.executable == nil {
+        if model.hasNoSwitcher {
             Section {
                 HStack(spacing: YBZ.Space.s3) {
-                    RowLabel(symbol: SettingsSection.accounts.symbol, title: "Switch Claude Code and Codex accounts",
+                    RowLabel(symbol: SettingsSection.accounts.symbol, title: "Switch \(model.agentChoice.names) accounts",
                              detail: "By hand from the island, or before one runs out. One click installs the switcher and adds the account you use now.")
                     Spacer(minLength: YBZ.Space.s2)
                     Button("Set Up Account Switching") { model.openSettings(.accounts) }.buttonStyle(.ybzPrimary)
@@ -1080,8 +1090,12 @@ private struct AccountsShortcutSection: View {
 
     var body: some View {
         Section {
-            row(.claude, tool: "claude-swap", count: model.claudeSwap.accounts?.count, installed: model.claudeSwap.executable != nil)
-            row(.codex, tool: "ccswap", count: model.codexSwap.accounts?.count, installed: model.codexSwap.executable != nil)
+            if model.showClaude {
+                row(.claude, tool: "claude-swap", count: model.claudeSwap.accounts?.count, installed: model.claudeSwap.executable != nil)
+            }
+            if model.showCodex {
+                row(.codex, tool: "ccswap", count: model.codexSwap.accounts?.count, installed: model.codexSwap.executable != nil)
+            }
         } header: {
             SettingsSectionTitle("Accounts")
         }
@@ -1105,9 +1119,11 @@ private struct AccountsShortcutSection: View {
 private struct AutoBadge: View {
     @ObservedObject var claude: ClaudeSwapController
     @ObservedObject var codex: CodexSwapController
+    let choice: AgentChoice
 
     var body: some View {
-        if (claude.autoSwitch && claude.executable != nil) || (codex.autoSwitch && codex.executable != nil) {
+        if (choice.includes(.claude) && claude.autoSwitch && claude.executable != nil)
+            || (choice.includes(.codex) && codex.autoSwitch && codex.executable != nil) {
             YBZBadge(text: "Auto")
         }
     }
