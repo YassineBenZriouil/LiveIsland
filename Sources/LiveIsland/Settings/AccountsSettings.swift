@@ -233,7 +233,8 @@ private struct SwapToolPage<Tool: SwapTool, Banners: View, Accounts: View, Conso
     }
 
     private var diagnostics: some View {
-        DiagnosticsCard(diagnostics: navigation.diagnostics, claude: model.claudeSwap, codex: model.codexSwap, choice: model.agentChoice)
+        DiagnosticsCard(diagnostics: navigation.diagnostics, claude: model.claudeSwap, codex: model.codexSwap, choice: model.agentChoice,
+                        whatsApp: model.settings(for: .whatsApp).connected ? model.messageSources[.whatsApp] as? WhatsAppMonitor : nil)
     }
 }
 

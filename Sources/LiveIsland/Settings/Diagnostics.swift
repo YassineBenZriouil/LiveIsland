@@ -23,7 +23,8 @@ final class Diagnostics: ObservableObject {
     @Published var isExpanded = false
 
     /// Checks only what the agents in use need: a turned-off agent's tools aren't looked at.
-    func check(claude: ClaudeSwapController, codex: CodexSwapController, choice: AgentChoice) {
+    /// WhatsApp is checked only while it's connected in Settings › Messages.
+    func check(claude: ClaudeSwapController, codex: CodexSwapController, choice: AgentChoice, whatsApp: WhatsAppMonitor? = nil) {
         guard !isChecking else { return }
         isChecking = true
         Task {
@@ -41,6 +42,13 @@ final class Diagnostics: ObservableObject {
             }
             if choice.includes(.codex) {
                 rows.append(await loopRow(id: "ccswap-loop", name: "ccswap codex auto", pattern: "ccswap codex auto", mark: "ccswap"))
+            }
+            if let whatsApp {
+                // States only: the report is copied into bug reports.
+                rows += await whatsApp.check().rows.map { row in
+                    Row(id: row.id, title: row.title, detail: row.detail,
+                        state: row.state == .good ? .good : row.state == .warning ? .warning : .info)
+                }
             }
             self.rows = rows
             checkedAt = Date()
@@ -163,13 +171,15 @@ struct DiagnosticsCard: View {
     let claude: ClaudeSwapController
     let codex: CodexSwapController
     let choice: AgentChoice
+    /// WhatsApp's source, while it's connected.
+    var whatsApp: WhatsAppMonitor? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: YBZ.Space.s3) {
             Button {
                 withAnimation(YBZ.Timing.reduced(YBZ.Timing.focus, reduceMotion)) { diagnostics.isExpanded.toggle() }
-                if diagnostics.isExpanded { diagnostics.check(claude: claude, codex: codex, choice: choice) }
+                if diagnostics.isExpanded { diagnostics.check(claude: claude, codex: codex, choice: choice, whatsApp: whatsApp) }
             } label: {
                 HStack(spacing: YBZ.Space.s2) {
                     Image(systemName: "stethoscope").font(.system(size: YBZ.Size.iconSmall, weight: .medium))
@@ -209,7 +219,7 @@ struct DiagnosticsCard: View {
                     }
                 }
                 HStack(spacing: YBZ.Space.s2) {
-                    Button("Check again") { diagnostics.check(claude: claude, codex: codex, choice: choice) }
+                    Button("Check again") { diagnostics.check(claude: claude, codex: codex, choice: choice, whatsApp: whatsApp) }
                         .disabled(diagnostics.isChecking)
                     Button("Copy") {
                         NSPasteboard.general.clearContents()
@@ -230,7 +240,7 @@ struct DiagnosticsCard: View {
         .modifier(Card(padding: YBZ.Space.s5))
         // Rows about a turned-off agent go with it.
         .onChange(of: choice) { _, _ in
-            if diagnostics.isExpanded { diagnostics.check(claude: claude, codex: codex, choice: choice) }
+            if diagnostics.isExpanded { diagnostics.check(claude: claude, codex: codex, choice: choice, whatsApp: whatsApp) }
         }
     }
 

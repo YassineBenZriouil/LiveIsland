@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.stop()
     }
 
-    /// liveisland:// links, e.g. from Shortcuts: open[/media|agents|activity|accounts[/claude|codex]], close,
+    /// liveisland:// links, e.g. from Shortcuts: open[/media|agents|activity|accounts[/claude|codex]|messages], close,
     /// settings[/general|island|media|agents|accounts[/claude|codex][/accounts|automatic|console]|updates|about], update[/install], timer/<minutes>,
     /// switch/best, switch/<n>, switch/codex/best, switch/codex/<n>,
     /// move (the island follows the pointer until ⌘), move/top (back on the top edge),
@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let kind = parts.dropFirst(2).first.flatMap({ AgentKind(rawValue: $0.lowercased()) }) {
                     model.accountsKind = model.agentChoice.pick(kind)
                 }
-                model.expand(on: detail.flatMap { IslandTab(rawValue: $0.capitalized) })
+                model.expand(on: detail.flatMap { IslandTab(link: $0) })
             case "close": model.collapse()
             case "move":
                 if detail == "top" { model.islandPlacement = nil } else { model.beginMovingIsland() }

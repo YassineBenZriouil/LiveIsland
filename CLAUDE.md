@@ -6,7 +6,7 @@ Guidance for Claude Code when working in this repository. The detailed engineeri
 
 ## What it is
 
-LiveIsland is a macOS menu bar app (`LSUIElement`, no Dock icon) that turns the notch into a Dynamic Island: now playing from any app (with an optional live waveform and Sing With Me lyrics), Claude Code and Codex sessions with their usage limits and account switching, calls, microphone and camera, AirPods and battery, timers and the calendar.
+LiveIsland is a macOS menu bar app (`LSUIElement`, no Dock icon) that turns the notch into a Dynamic Island: now playing from any app (with an optional live waveform and Sing With Me lyrics), Claude Code and Codex sessions with their usage limits and account switching, new messages from connected chat apps (WhatsApp, opt-in), calls, microphone and camera, AirPods and battery, timers and the calendar.
 
 - Swift with SwiftUI and AppKit, built with SwiftPM (`// swift-tools-version:5.10`). No Xcode project and no package dependencies; the only third-party code is the vendored `ThirdParty/mediaremote-adapter` (BSD-3-Clause, built with CMake).
 - Minimum macOS 14 (`platforms: [.macOS(.v14)]`, `LSMinimumSystemVersion` 14.0). Liquid Glass needs the macOS 26 SDK: every glass call sits behind `#available(macOS 26, *)` (`Island/Glass.swift`, plus the lyrics card and tuning panel in `Lyrics/`), with a material, `NSVisualEffectView` or plain-tint fallback before it.
@@ -28,13 +28,13 @@ Gates before a commit: `swift build` with 0 warnings and `./scripts/TEST.sh` pas
 
 ## Architecture
 
-- `Sources/LiveIslandCore/`: everything testable: transcript and rollout parsing (`JSONLScanner`, `ClaudeTranscript`, `CodexRollout`), incremental usage ledgers and cost, limits, accounts and the two switchers' JSON and commands, what wins the notch (`IslandActivity`, `IslandMoments`, `Ordering`), placement and display choice, update versions and release answers, lyrics (LRC, LRCLIB, panel layout, appearance), `AgentChoice`, links, formatting and VoiceOver words.
+- `Sources/LiveIslandCore/`: everything testable: transcript and rollout parsing (`JSONLScanner`, `ClaudeTranscript`, `CodexRollout`), incremental usage ledgers and cost, limits, accounts and the two switchers' JSON and commands, what wins the notch (`IslandActivity`, `IslandMoments`, `Ordering`), placement and display choice, update versions and release answers, lyrics (LRC, LRCLIB, panel layout, appearance), `AgentChoice`, links, formatting and VoiceOver words, Messages (the neutral message model, when a message pops, and WhatsApp's rows, schema check, SQL and links).
 - `Sources/LiveIsland/App/`: `IslandModel` (all state and settings, `@Published`; what the notch shows comes from `IslandModel.activities` → `IslandActivity.mostImportant`) and `LiveIslandApp` (entry point, `liveisland://` links).
-- `Island/`: the fixed transparent panel (`IslandWindow`), compact and expanded views (`IslandView`, `ExpandedIsland`), `AccountsPage`, `LevelBars`, `Glass`, `YBZ`, `Motion`, `WelcomeHint`, `AgentChoicePicker`.
-- `Providers/`: live sources: now playing (media adapter, Spotify and Music scripting), output volume, the waveform's audio tap, `AgentMonitor` (FSEvents and a worker queue), session hosts, system (mic, camera, calls, battery, Bluetooth), microphone mute, screen state, calendar.
+- `Island/`: the fixed transparent panel (`IslandWindow`), compact and expanded views (`IslandView`, `ExpandedIsland`), `AccountsPage`, `MessagesPage` (the Messages tab and the new-message card), `LevelBars`, `Glass`, `YBZ`, `Motion`, `WelcomeHint`, `AgentChoicePicker`.
+- `Providers/`: live sources: now playing (media adapter, Spotify and Music scripting), output volume, the waveform's audio tap, `AgentMonitor` (FSEvents and a worker queue), session hosts, system (mic, camera, calls, battery, Bluetooth), microphone mute, screen state, calendar, and message sources (`MessageSource`, `WhatsAppMonitor`).
 - `Accounts/`: claude-swap and ccswap controllers, `AccountsMonitor`, who Claude Code and Codex are logged in as, finding `claude` and the Python installers.
 - `Lyrics/`: Sing With Me (settings, provider and disk cache, its own window, the lyrics view, the Media tab's card, the tuning panel).
-- `Settings/`: the Settings window (General, Island, Media, AI Agents, Accounts, Software Update, About), the Accounts page, diagnostics, Sing With Me settings and the menu bar panel.
+- `Settings/`: the Settings window (General, Island, Media, AI Agents, Accounts, Messages, Software Update, About), the Accounts and Messages pages, diagnostics, Sing With Me settings and the menu bar panel.
 - `Support/`: process running, login item, artwork colours, Claude Code status line setup, `Updater`, the global hot key, the AppleScript queue, notifications, Focus status.
 
 `AGENTS.md` has the file-by-file table.
@@ -44,6 +44,16 @@ Gates before a commit: `swift build` with 0 warnings and `./scripts/TEST.sh` pas
 `AgentChoice` (in `LiveIslandCore/AgentChoice.swift`) is `.claude`, `.codex` or `.both`, saved under the `agentChoice` user default. `WelcomeHint` asks on first launch (pre-set from `AgentChoice.guess`, from whether `~/.claude` and `~/.codex` exist); Settings › AI Agents changes it. Older versions' per-agent toggles are migrated by `AgentChoice.migrated`.
 
 A turned-off agent is gone, not hidden: no sessions, limits, accounts, switcher, copy or links. `AgentMonitor` stops watching its folder, `AccountsMonitor` stops reading its login and its swap controller is stopped (`IslandModel.applyAgentChoice`). Name agents in copy through `AgentChoice.names`, `eitherName` and `switchers`, never "Claude Code and Codex" by hand.
+
+## Messages
+
+Messages is provider-neutral: `MessageService` (only `.whatsApp` today), `Conversation`, `IncomingMessage`, `ConversationRef` (service + the service's own id, plus a handle such as a phone number) and `MessageKind` live in `LiveIslandCore/Messages.swift`; `MessagePop` (when a message opens the island) and `MessageReadWatch` in `MessageMoments.swift`. Each service is a `MessageSource` (`Providers/MessageSource.swift`) that maps its own data into those types; WhatsApp's is `WhatsAppMonitor`, with its rows, links and SQL in `LiveIslandCore/WhatsApp.swift` and `WhatsAppStore.swift`. Add a service by adding a case, a source and its Settings row: nothing else names WhatsApp.
+
+- **Opt-in per service.** Settings › Messages lists the connected services with Connect and Disconnect, saved under `messages.<service>.connected` (off by default) with the service's options (`showText`, `popMuted`, `popGroups`). With none connected the Messages tab doesn't exist, no source runs and nothing about messages shows (`IslandModel.applyMessages`), like a turned-off agent.
+- **WhatsApp** reads the WhatsApp Mac app's `ChatStorage.sqlite` in `~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared` (`LIVEISLAND_WHATSAPP_CONTAINER` points it at a folder of example data instead). It needs **Full Disk Access**, which macOS never prompts for; Settings › Messages detects it by opening the store and links to `x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`. An ad-hoc rebuild may lose the grant.
+- **A new message** (`IslandActivity.message`, priority 89: below calls, a finished timer and an agent that needs you, above everything ongoing) opens the island for 5 s with its card, then shows in the closed notch for 12 s more, or until the conversation is read in the app. Not in a Focus with Stay quiet in Focus on, not while the service's app is in front, not for muted, archived or group chats unless their settings say so, never for a message older than 10 minutes.
+- Opening a conversation (`whatsapp://send?phone=…`, `?jid=…` for groups) happens only on the person's click. Replies come in the next phase: `MessageCapabilities.canReply` is false and `IslandModel.beginReply(to:)` is the seam.
+- Verify against the real store with the debug line (counts only): `/usr/bin/log show --last 10m --predicate 'subsystem == "com.ybz.liveisland" AND category == "whatsapp"'`.
 
 ## Accounts and switchers
 
@@ -80,6 +90,7 @@ The landing page lives in its own private repo, `YassineBenZriouil/LiveIsland-La
 - Each new ad-hoc-signed build may need Calendar, Bluetooth, Automation and system audio recording permissions granted again.
 - `open "liveisland://…"` goes to whichever copy macOS picks, often the installed `~/Documents/App/LiveIsland.app`, which then runs next to your build. Test links with `open -a "$PWD/build/LiveIsland.app" "liveisland://…"`.
 - `pkill -x LiveIsland` quits it cleanly (it handles SIGTERM and stops the media adapter); a leftover adapter from a crash is cleaned up at the next launch.
+- Terminal has no Full Disk Access: never try to read WhatsApp's data from it, and never work around that. Test Messages with synthetic stores (`WhatsAppTests`) or `LIVEISLAND_WHATSAPP_CONTAINER`.
 - Demo captures use example data only: stand-ins via `LIVEISLAND_CSWAP`, `LIVEISLAND_CCSWAP` and `LIVEISLAND_AGENT_HOME` (see "Demo media" in `AGENTS.md`), and never show a window that steals focus.
 
 ## Rules

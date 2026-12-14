@@ -7,6 +7,8 @@ public enum IslandActivity: Equatable, Sendable {
     case timerFinished
     case timer(endsAt: Date)
     case agentNeedsYou(AgentKind, project: String)
+    /// A message just came in from a connected service (Settings › Messages).
+    case message(IncomingMessage)
     /// The Claude account in use ran out, and another one has room.
     case accountLimit(account: String, switchTo: String)
     /// claude-swap just moved Claude Code to another account.
@@ -34,6 +36,9 @@ public enum IslandActivity: Equatable, Sendable {
         case .call: return 100
         case .timerFinished: return 95
         case .agentNeedsYou: return 90
+        // Someone wrote to the person: like an agent that needs them, a step below it (an agent
+        // stopped on the person is holding up work right now), above everything merely ongoing.
+        case .message: return 89
         case .accountLimit: return 88
         case .accountSwitched: return 87
         case .lowBattery: return 86
@@ -62,6 +67,7 @@ public enum IslandActivity: Equatable, Sendable {
         case .nowPlaying(let title, _): text = title
         case .agentNeedsYou(_, let project), .agentDone(_, let project), .agentWorking(_, let project, _): text = project
         case .eventSoon(let title, _): text = title
+        case .message(let message): text = message.conversation.name
         case .call(let app, _): text = app
         case .headphonesConnected(let name, _): text = name
         case .accountSwitched(let to): text = to

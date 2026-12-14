@@ -3,7 +3,7 @@ import LiveIslandCore
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, island, media, agents, accounts, updates, about
+    case general, island, media, agents, accounts, messages, updates, about
 
     var id: String { rawValue }
 
@@ -14,6 +14,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .media: return "Media"
         case .agents: return "AI Agents"
         case .accounts: return "Accounts"
+        case .messages: return "Messages"
         case .updates: return "Software Update"
         case .about: return "About"
         }
@@ -26,6 +27,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .media: return "music.note"
         case .agents: return IslandTab.agents.symbol
         case .accounts: return "person.2"
+        case .messages: return IslandTab.messages.symbol
         case .updates: return "arrow.triangle.2.circlepath"
         case .about: return "info.circle"
         }
@@ -34,7 +36,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     /// The sidebar's groups, like System Settings'.
     static let groups: [(title: String, sections: [SettingsSection])] = [
         ("", [.general, .island, .media]),
-        ("Agents", [.agents, .accounts]),
+        ("Agents and messages", [.agents, .accounts, .messages]),
         ("LiveIsland", [.updates, .about]),
     ]
 
@@ -134,6 +136,7 @@ struct SettingsView: View {
                 case .media: MediaSettingsPage()
                 case .agents: AgentsSettingsPage()
                 case .accounts: AccountsSettingsPage()
+                case .messages: MessagesSettingsPage()
                 case .updates: SoftwareUpdatePage(updater: model.updater)
                 case .about: AboutPage()
                 }
@@ -375,7 +378,9 @@ private struct QuietInFocusRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: YBZ.Space.s2) {
             ToggleRow(symbol: "moon", title: "Stay quiet in Focus",
-                      detail: "Agent sounds and the timer chime don't play during Do Not Disturb or any Focus",
+                      detail: model.hasMessages
+                        ? "Agent sounds and the timer chime don't play, and new messages don't open the island, during Do Not Disturb or any Focus"
+                        : "Agent sounds and the timer chime don't play during Do Not Disturb or any Focus",
                       isOn: $model.quietInFocus)
             if model.quietInFocus, focus.access != .allowed {
                 HStack(spacing: YBZ.Space.s2) {
@@ -416,7 +421,9 @@ private struct GeneralPage: View {
                 }
                 .disabled(!model.expandOnHover)
                 ToggleRow(symbol: "rectangle.expand.vertical", title: "Open for a moment",
-                          detail: "For 2 seconds when an agent finishes, an account switches or headphones connect. Not with Reduce Motion.",
+                          detail: model.hasMessages
+                            ? "For 2 seconds when an agent finishes, an account switches or headphones connect, and for 5 seconds when a message comes in. Not with Reduce Motion."
+                            : "For 2 seconds when an agent finishes, an account switches or headphones connect. Not with Reduce Motion.",
                           isOn: $model.openOnMoments)
                 ToggleRow(symbol: "power", title: "Open at login",
                           isOn: Binding(get: { model.launchAtLogin }, set: model.setLaunchAtLogin))
@@ -516,8 +523,9 @@ private struct IslandPage: View {
                 SettingsSectionTitle("Show in the island")
             }
             Section {
-                ForEach(Array(model.tabOrder.enumerated()), id: \.element) { index, tab in
-                    TabOrderRow(tab: tab, index: index, count: model.tabOrder.count)
+                // Messages is listed only while a service is connected: until then it doesn't exist.
+                ForEach(Array(model.availableTabs.enumerated()), id: \.element) { index, tab in
+                    TabOrderRow(tab: tab, index: index, count: model.availableTabs.count)
                 }
             } header: {
                 SettingsSectionTitle("Tabs")
@@ -892,7 +900,9 @@ private struct AboutPage: View {
                 Text("Version \(version)").ybzText(.body, numbers: true).foregroundStyle(YBZ.Palette.textMuted)
                 AboutUpdateLine(updater: model.updater)
             }
-            Text("Now playing, AI agents, calls, AirPods, timers and your calendar, living in the notch.")
+            Text(model.hasMessages
+                 ? "Now playing, AI agents, messages, calls, AirPods, timers and your calendar, living in the notch."
+                 : "Now playing, AI agents, calls, AirPods, timers and your calendar, living in the notch.")
                 .ybzText(.body).foregroundStyle(YBZ.Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: YBZ.Space.s2) {

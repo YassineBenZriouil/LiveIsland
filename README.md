@@ -110,6 +110,12 @@ LiveIsland keeps the work going. It lives in the notch, opens when you point at 
 - **System volume and output device** under the player.
 - **Sing With Me**: the line being sung fills in white as it's sung. Drag the card anywhere, resize it, and pick its glass, words and shape in **Settings › Media**. Click a line to jump there.
 
+### Messages
+- **New messages in the notch**, from the chat apps you connect in **Settings › Messages** (WhatsApp, for now). Off until you connect one.
+- **A moment like the iPhone's**: the island opens for 5 seconds with who wrote and a line or two (or "Voice message · 0:12", "Photo"), then shows the sender in the closed notch for a while, until you read it in the app. Click to see the whole message.
+- **A Messages tab** with your recent conversations, unread counts and muted chats; a click opens the conversation in its app.
+- **Quiet when it should be**: muted and archived chats and groups as you choose, nothing in a Focus (with Stay quiet in Focus), and no message text while the screen is shared.
+
 ### Everything else
 - **Calls** (FaceTime, Zoom, Teams, Discord, Slack and more), which app uses the microphone, and whether the camera is on.
 - **AirPods battery** for left, right and case; your Mac's charge and time left.
@@ -268,8 +274,9 @@ Claude Code shares its limit percentages (the week, and 5 hours on plans that ha
 - **Few network requests.** LiveIsland downloads Spotify's cover art and checks for a new version once a day, which you can turn off. claude-swap and ccswap ask Anthropic and OpenAI for each account's use, as they do on their own.
 - **Sing With Me is the one feature that talks to a third party.** It's off until you turn it on. Then, to find lyrics, it sends [LRCLIB](https://lrclib.net) the song's title, artist, album and length (nothing else, and no identifier of you or your Mac), only while a song plays and you're looking at the Media tab or the lyrics. Each answer is kept in `~/Library/Application Support/LiveIsland/lyrics`, so a song is asked for once.
 - **Hide details while sharing.** Titles, project names and emails blur while the screen looks shared or recorded, or all the time if you ask.
+- **Messages are read, never stored.** Only once you connect WhatsApp in **Settings › Messages**, LiveIsland reads the WhatsApp app's own database on your Mac, read-only. Message text and names stay in memory: they're never saved, logged or sent anywhere, and LiveIsland never writes to WhatsApp or opens it unless you click Open in WhatsApp. Disconnect it and LiveIsland stops looking.
 
-macOS asks for **Calendar**, **Bluetooth** (AirPods), **Automation** (Spotify, Music, and Terminal or iTerm2 when you jump to a session) and **System audio recording** (the waveform). Everything works without them; that feature just stays empty.
+macOS asks for **Calendar**, **Bluetooth** (AirPods), **Automation** (Spotify, Music, and Terminal or iTerm2 when you jump to a session) and **System audio recording** (the waveform). Messages from WhatsApp need **Full Disk Access**, which macOS never asks for: you turn it on in System Settings › Privacy & Security, and Settings › Messages has the button. Everything works without them; that feature just stays empty.
 
 <br />
 
@@ -339,6 +346,7 @@ A SwiftPM package with three targets: `LiveIslandCore` (parsers and decisions wi
 | Mic, camera, calls | Core Audio's process list and CoreMediaIO: only *whether* they're in use |
 | Waveform | A read-only Core Audio process tap, drawn by Core Animation 30 times a second |
 | Battery, AirPods, calendar | IOKit, IOBluetooth and EventKit (read only) |
+| Messages | Only for a connected service. WhatsApp: its Mac app's `ChatStorage.sqlite`, opened read-only (SQLite, `mode=ro`, `query_only`) when FSEvents says it changed; never polled |
 | Updates | The latest release, which must match its SHA-256, be LiveIsland at the promised version, and pass `codesign --verify` |
 
 Measured on an M4 Pro with Claude Code and Codex running and Spotify playing: under 1% of one core with the island closed, about 9% while it's open, and about 3 s once (in the background) to read 460 transcripts totalling 2 GB.
@@ -349,14 +357,14 @@ Measured on an M4 Pro with Claude Code and Codex running and Spotify playing: un
 LiveIsland/
 ├── Package.swift
 ├── Sources/
-│   ├── LiveIslandCore/     # transcripts, usage ledgers, limits, accounts, switcher output, priorities, lyrics, links
+│   ├── LiveIslandCore/     # transcripts, usage ledgers, limits, accounts, switcher output, priorities, lyrics, links, messages
 │   └── LiveIsland/
 │       ├── App/            # IslandModel (all state and settings), app entry, liveisland:// links
-│       ├── Island/         # the panel, closed and open island, Accounts tab, waveform, YBZ tokens, welcome
-│       ├── Providers/      # now playing, volume, audio tap, agent sessions, system, calendar
+│       ├── Island/         # the panel, closed and open island, Accounts and Messages tabs, waveform, YBZ tokens, welcome
+│       ├── Providers/      # now playing, volume, audio tap, agent sessions, system, calendar, message sources (WhatsApp)
 │       ├── Accounts/       # claude-swap and ccswap controllers, the accounts monitor
 │       ├── Lyrics/         # Sing With Me: provider, window, lyrics view, card
-│       ├── Settings/       # Settings window, Accounts page, diagnostics, menu bar panel
+│       ├── Settings/       # Settings window, Accounts and Messages pages, diagnostics, menu bar panel
 │       └── Support/        # processes, updater, hot key, status line, notifications
 ├── Tests/LiveIslandCoreTests/
 ├── Resources/              # Info.plist, entitlements, AppIcon.icns

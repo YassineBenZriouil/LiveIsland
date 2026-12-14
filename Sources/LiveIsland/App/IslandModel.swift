@@ -10,6 +10,8 @@ enum IslandTab: String, CaseIterable, Identifiable {
     case agents = "Agents"
     case activity = "Activity"
     case accounts = "Accounts"
+    /// Only while a message service is connected (Settings › Messages).
+    case messages = "Messages"
 
     var id: String { rawValue }
 
@@ -21,6 +23,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .agents: return String(localized: "Agents")
         case .activity: return String(localized: "Activity")
         case .accounts: return String(localized: "Accounts")
+        case .messages: return String(localized: "Messages")
         }
     }
 
@@ -31,7 +34,14 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .agents: return "curlybraces"
         case .activity: return "square.grid.2x2"
         case .accounts: return "person.2"
+        case .messages: return "bubble.left.and.bubble.right"
         }
+    }
+
+    /// The tab a `liveisland://open/<tab>` link names, in any case ("whatsapp" isn't a tab).
+    init?(link: String) {
+        guard let tab = IslandTab.allCases.first(where: { $0.rawValue.lowercased() == link.lowercased() }) else { return nil }
+        self = tab
     }
 }
 
@@ -102,6 +112,12 @@ final class IslandModel: ObservableObject {
             accountsMonitor.isVisible = isExpanded && tab == .accounts
             claudeSwap.showingInIsland = isExpanded && tab == .accounts
             codexSwap.showingInIsland = isExpanded && tab == .accounts
+            if tab != .messages {
+                // Another tab picked while a message's card was up: the card goes with it.
+                messageCard = nil
+                messageFocus = nil
+            }
+            updateMessagesVisibility()
         }
     }
     /// Claude and Codex accounts and their limits.
@@ -121,7 +137,9 @@ final class IslandModel: ObservableObject {
     /// The open island's height when it's less than the full size: Media is only as tall as its
     /// content. The other pages (and the welcome hint) take the full height.
     var expandedHeight: CGFloat? {
-        tab == .media && !showsWelcome ? mediaPageHeight : nil
+        // A message that opened the island for a moment: just its card under the header.
+        if messageCard != nil, !showsWelcome { return IslandLayout.minimumExpandedHeight }
+        return tab == .media && !showsWelcome ? mediaPageHeight : nil
     }
     @Published var copiedSession: String?
     /// Why adding the lines to Claude Code's status line didn't work, if it didn't.
@@ -199,9 +217,15 @@ final class IslandModel: ObservableObject {
     @Published private(set) var hiddenTabs: Set<IslandTab> {
         didSet { defaults.set(hiddenTabs.map(\.rawValue).sorted(), forKey: Key.hiddenTabs) }
     }
-    /// The island's tabs as it shows them: in the picked order, without the hidden ones.
+    /// The island's tabs as it shows them: in the picked order, without the hidden ones, and
+    /// without Messages while no service is connected (it doesn't exist then).
     var visibleTabs: [IslandTab] {
-        Ordering.shown(tabOrder, hidden: Set(hiddenTabs.map(\.rawValue)), name: \.rawValue)
+        Ordering.shown(tabOrder.filter(availableTabs.contains), hidden: Set(hiddenTabs.map(\.rawValue)), name: \.rawValue)
+    }
+
+    /// The tabs that exist right now, in the picked order: Settings › Island lists these.
+    var availableTabs: [IslandTab] {
+        tabOrder.filter { $0 != .messages || hasMessages }
     }
     /// The first launch opens the island once with a hint, since the idle island is the notch.
     @Published private(set) var showsWelcome = false
@@ -235,6 +259,19 @@ final class IslandModel: ObservableObject {
     @Published var hideDetailsWhileSharing: Bool { didSet { save(hideDetailsWhileSharing, Key.sharing) } }
     /// Blur them all the time, for sharing LiveIsland can't see (a browser tab, a remote session).
     @Published var alwaysHideDetails: Bool { didSet { save(alwaysHideDetails, Key.hideDetails) } }
+    /// Each message service's settings: connected (off until the person connects it) and its
+    /// options. Saved per service under `messages.<service>.…`.
+    @Published private(set) var messageSettings: [MessageService: MessageServiceSettings] = [:]
+    /// What each connected service has, as its source last said.
+    @Published private(set) var messageSnapshots: [MessageService: MessageSourceSnapshot] = [:]
+    /// A message just in, shown in the closed notch for a while (`MessagePop.shownFor`).
+    @Published private(set) var messageMoment: IncomingMessage?
+    /// The message the island opened for a moment to show, as a card under the header.
+    @Published private(set) var messageCard: IncomingMessage? {
+        didSet { if messageCard?.id != oldValue?.id { updateMessagesVisibility() } }
+    }
+    /// The message the Messages tab shows whole, instead of the list.
+    @Published var messageFocus: IncomingMessage?
     /// A screen recorder or a screen share is running, as far as LiveIsland can tell.
     @Published private(set) var screenShared = false
 
@@ -258,6 +295,12 @@ final class IslandModel: ObservableObject {
     /// The global shortcut that opens the island and steps through its tabs.
     let shortcut = IslandShortcut()
     private let accountsMonitor = AccountsMonitor()
+    /// Every message service LiveIsland knows; each runs only while it's connected.
+    let messageSources: [MessageService: MessageSource] = [.whatsApp: WhatsAppMonitor()]
+    private var messageMomentWork: DispatchWorkItem?
+    private var messageReadWatch = MessageReadWatch()
+    /// Times for the Messages tab ("14:32", "Yesterday").
+    let messageTime = MessageTime()
     private let scripted = ScriptedPlayers()
     private let agentMonitor = AgentMonitor()
     private let systemMonitor = SystemMonitor()
@@ -332,6 +375,9 @@ final class IslandModel: ObservableObject {
         hideDetailsWhileSharing = defaults.bool(forKey: Key.sharing)
         alwaysHideDetails = defaults.bool(forKey: Key.hideDetails)
         accountsKind = agentChoice.pick(.claude)
+        for service in MessageService.allCases {
+            messageSettings[service] = MessageServiceSettings(defaults: defaults, service: service)
+        }
     }
 
     /// Following the pointer after a click on the pin, until ⌘ sets it down.
@@ -405,6 +451,10 @@ final class IslandModel: ObservableObject {
         screen.start()
         shortcut.onPress = { [weak self] in self?.shortcutPressed() }
         shortcut.start()
+        for source in messageSources.values {
+            source.onUpdate = { [weak self] in self?.receive($0, from: source.service) }
+        }
+        applyMessages()
         if isFirstRun || needsAgentChoice { welcome() }
     }
 
@@ -467,6 +517,7 @@ final class IslandModel: ObservableObject {
         agentMonitor.stop()
         systemMonitor.stop()
         calendar.stop()
+        for source in messageSources.values { source.stop() }
         clockTimer?.invalidate()
         playerRefresh?.invalidate()
         screen.stop()
@@ -878,6 +929,7 @@ final class IslandModel: ObservableObject {
             }
         }
         if let transient { list.append(transient) }
+        if let messageMoment { list.append(.message(messageMoment)) }
         if showCalendar, let event = upcomingEvent(at: now) { list.append(.eventSoon(title: event.title, startsAt: event.start)) }
         if showCalls {
             if system.cameraOn { list.append(.cameraOn(app: nil)) }
@@ -960,6 +1012,7 @@ final class IslandModel: ObservableObject {
         accountsMonitor.isVisible = tab == .accounts
         claudeSwap.showingInIsland = tab == .accounts
         codexSwap.showingInIsland = tab == .accounts
+        updateMessagesVisibility()
         if timerFinished { dismissTimerAlert() }
         // Spotify and Music don't say when someone seeks inside them; check while open.
         if controlPlayers {
@@ -977,11 +1030,14 @@ final class IslandModel: ObservableObject {
         cancelBriefClose()
         isExpanded = false
         singWithMe.cardVisible = false
+        messageCard = nil
+        messageFocus = nil
         showsWelcome = false
         welcomeAsksAgents = false
         accountsMonitor.isVisible = false
         claudeSwap.showingInIsland = false
         codexSwap.showingInIsland = false
+        updateMessagesVisibility()
         scrubbing = nil
         selectedPlayerID = nil
         playerRefresh?.invalidate()
@@ -993,6 +1049,9 @@ final class IslandModel: ObservableObject {
         switch primary {
         case .agentNeedsYou, .agentDone, .agentWorking, .limitReset, .limitWaiting, .limitForecast: return .agents
         case .accountSwitched: return .accounts
+        case .message(let message):
+            messageFocus = message
+            return .messages
         case .accountLimit(let account, _):
             accountsKind = agentChoice.pick(account.hasPrefix("Codex") ? .codex : .claude)
             return .accounts
@@ -1009,14 +1068,18 @@ final class IslandModel: ObservableObject {
         case .agents: return !sessions.isEmpty
         case .activity: return true
         case .accounts: return !accounts.isEmpty || !codexAccounts.isEmpty
+        case .messages: return !conversations.isEmpty
         }
     }
 
     // MARK: - Tab order
 
+    /// Moves among the tabs that exist now; one that doesn't (Messages with no service
+    /// connected) keeps out of the way at the end.
     func moveTab(_ tab: IslandTab, by offset: Int) {
-        guard let index = tabOrder.firstIndex(of: tab) else { return }
-        tabOrder = Ordering.move(tabOrder, from: index, by: offset)
+        let available = availableTabs
+        guard let index = available.firstIndex(of: tab) else { return }
+        tabOrder = Ordering.move(available, from: index, by: offset) + tabOrder.filter { !available.contains($0) }
     }
 
     func resetTabOrder() {
@@ -1117,7 +1180,9 @@ final class IslandModel: ObservableObject {
 
     /// Opens on `tab` for two seconds, like the iPhone's island when something happens, then
     /// closes unless someone points at it. Only when it wouldn't be in the way: see `BriefOpen`.
-    private func openBriefly(for moment: IslandActivity, on tab: IslandTab, accounts kind: AgentKind? = nil) {
+    @discardableResult
+    private func openBriefly(for moment: IslandActivity, on tab: IslandTab, accounts kind: AgentKind? = nil,
+                             duration: TimeInterval = BriefOpen.duration, before: (() -> Void)? = nil) -> Bool {
         let outranked = (IslandActivity.mostImportant(activities)?.priority ?? 0) > moment.priority
         let conditions = BriefOpen.Conditions(
             enabled: openOnMoments,
@@ -1125,8 +1190,9 @@ final class IslandModel: ObservableObject {
             expanded: isExpanded, hovering: isHovering,
             unavailable: isMovingIsland || isScreenAway || isAsleep || islandHidden,
             outranked: outranked)
-        guard briefOpen.shouldOpen(conditions, at: Date()) else { return }
+        guard briefOpen.shouldOpen(conditions, at: Date()) else { return false }
         if let kind { accountsKind = kind }
+        before?()
         expand(on: tab)
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.briefWork != nil else { return }
@@ -1134,12 +1200,193 @@ final class IslandModel: ObservableObject {
             if !self.isHovering { self.collapse() }
         }
         briefWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + BriefOpen.duration, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+        return true
+    }
+
+    /// Closes again after `duration`, unless someone points at it: a second message while the
+    /// first one's card is up replaces it and starts the wait again.
+    private func rearmBriefClose(after duration: TimeInterval) {
+        briefWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.briefWork != nil else { return }
+            self.briefWork = nil
+            if !self.isHovering { self.collapse() }
+        }
+        briefWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }
 
     private func cancelBriefClose() {
         briefWork?.cancel()
         briefWork = nil
+    }
+
+    // MARK: - Messages
+
+    /// Whether any message service is connected: without one, the Messages tab doesn't exist
+    /// and nothing about messages runs.
+    var hasMessages: Bool { messageSettings.values.contains(where: \.connected) }
+
+    /// The connected services, in a stable order.
+    var connectedServices: [MessageService] {
+        MessageService.allCases.filter { messageSettings[$0]?.connected == true }
+    }
+
+    func settings(for service: MessageService) -> MessageServiceSettings {
+        messageSettings[service] ?? MessageServiceSettings()
+    }
+
+    func options(for service: MessageService) -> MessageOptions { settings(for: service).options }
+
+    /// Connects or disconnects a service. Connecting starts its source (which then asks for
+    /// nothing until the person grants Full Disk Access themselves); disconnecting stops it and
+    /// drops everything it had read.
+    func connect(_ service: MessageService, _ connected: Bool) {
+        var next = settings(for: service)
+        guard next.connected != connected else { return }
+        next.connected = connected
+        messageSettings[service] = next
+        next.save(defaults, service: service)
+        if connected, quietInFocus { focus.requestAccess() }
+        applyMessages()
+    }
+
+    func setOptions(_ options: MessageOptions, for service: MessageService) {
+        var next = settings(for: service)
+        guard next.options != options else { return }
+        next.options = options
+        messageSettings[service] = next
+        next.save(defaults, service: service)
+    }
+
+    /// Every connected service's conversations, newest first.
+    var conversations: [Conversation] {
+        MessageLists.merged(connectedServices.map { messageSnapshots[$0]?.conversations ?? [] })
+    }
+
+    /// Conversations with something unread, across the connected services: the tab's dot.
+    /// Muted ones don't count, or a busy muted group would keep it lit all day.
+    var unreadConversations: Int {
+        connectedServices.reduce(0) { total, service in
+            guard let snapshot = messageSnapshots[service] else { return total }
+            return total + snapshot.unread.keys.filter { !snapshot.muted.contains($0) }.count
+        }
+    }
+
+    func status(of service: MessageService) -> MessageSourceStatus {
+        messageSnapshots[service]?.status ?? .off
+    }
+
+    func avatar(for reference: String?, service: MessageService) -> NSImage? {
+        messageSources[service]?.avatars.image(for: reference)
+    }
+
+    /// Starts the connected services' sources and stops the rest, live. A service that's
+    /// disconnected leaves nothing behind: no snapshot, no moment, no card, no tab.
+    private func applyMessages() {
+        for (service, source) in messageSources {
+            if settings(for: service).connected {
+                source.start()
+            } else {
+                source.stop()
+                messageSnapshots[service] = nil
+                if messageMoment?.service == service { clearMessageMoment() }
+                if messageCard?.service == service { messageCard = nil }
+                if messageFocus?.service == service { messageFocus = nil }
+            }
+        }
+        updateMessagesVisibility()
+        if !hasMessages, isExpanded, tab == .messages, let first = visibleTabs.first { tab = first }
+    }
+
+    private func updateMessagesVisibility() {
+        let visible = isExpanded && tab == .messages && messageCard == nil
+        for (service, source) in messageSources where source.isVisible != (visible && settings(for: service).connected) {
+            source.isVisible = visible && settings(for: service).connected
+        }
+    }
+
+    /// Settings' "Check again".
+    func recheckMessages(_ service: MessageService) {
+        messageSources[service]?.recheck()
+    }
+
+    private func receive(_ update: MessageSourceUpdate, from service: MessageService) {
+        guard settings(for: service).connected else { return }
+        if messageSnapshots[service] != update.snapshot { messageSnapshots[service] = update.snapshot }
+        let context = MessagePop.Context(quietInFocus: quietInFocus, focused: focus.isFocused,
+                                         serviceInFront: messageSources[service]?.isInFront ?? false)
+        if let message = MessagePop.pick(update.messages, options: options(for: service), context: context) {
+            pop(message)
+        }
+        // Read in the service's app: the moment and its card go.
+        if messageReadWatch.observe(update.snapshot.unread) {
+            clearMessageMoment()
+            if messageCard != nil {
+                messageCard = nil
+                if briefWork != nil { collapse() }
+            }
+        }
+    }
+
+    /// A new message: in the closed notch for a while, and the island opens for a moment with
+    /// it as a card, like the iPhone's island with a notification. Not when the Messages tab is
+    /// hidden (it would open on another tab), and only when `BriefOpen` allows.
+    private func pop(_ message: IncomingMessage) {
+        messageReadWatch.watch(message.conversation.key)
+        messageMoment = message
+        messageMomentWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.clearMessageMoment() }
+        messageMomentWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + MessagePop.briefDuration + MessagePop.shownFor, execute: work)
+        if messageCard != nil, isExpanded, briefWork != nil {
+            // The last card is still up: the newer message takes its place.
+            messageCard = message
+            rearmBriefClose(after: MessagePop.briefDuration)
+            return
+        }
+        guard visibleTabs.contains(.messages) else { return }
+        openBriefly(for: .message(message), on: .messages, duration: MessagePop.briefDuration) { [weak self] in
+            self?.messageCard = message
+        }
+        updateMessagesVisibility()
+    }
+
+    private func clearMessageMoment() {
+        messageMomentWork?.cancel()
+        messageMomentWork = nil
+        if messageMoment != nil { messageMoment = nil }
+    }
+
+    /// The card was clicked: the whole message, in the Messages tab.
+    func showMessage(_ message: IncomingMessage) {
+        cancelBriefClose()
+        messageCard = nil
+        messageFocus = message
+        if visibleTabs.contains(.messages) { tab = .messages }
+        updateMessagesVisibility()
+    }
+
+    /// Opens the conversation in its service's app. Only ever from the person's click: a
+    /// link would bring that app forward (and launch it if it isn't running).
+    func openConversation(_ conversation: ConversationRef) {
+        guard let source = messageSources[conversation.service], settings(for: conversation.service).connected else { return }
+        if messageMoment?.conversation.key == conversation.key { clearMessageMoment() }
+        collapse()
+        Task {
+            guard let url = await source.link(for: conversation) else { return }
+            NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if error != nil { log.error("Couldn't open the conversation in \(conversation.service.displayName, privacy: .public)") }
+            }
+        }
+    }
+
+    /// Where replies start in the next phase: one message per press, through the service's own
+    /// app. No service can reply yet (`MessageCapabilities`), so nothing calls this today.
+    func beginReply(to conversation: ConversationRef) {
+        guard MessageCapabilities.canReply(conversation.service) else { return }
+        openConversation(conversation)
     }
 
     // MARK: - Meetings
@@ -1206,4 +1453,31 @@ final class IslandModel: ObservableObject {
         static let hideDetails = "alwaysHideDetails"
         static let moments = "openOnMoments"
     }
+}
+
+/// One message service's settings, saved under `messages.<service>.…`: whether it's connected
+/// (off until the person connects it) and its options. Never a name, a number or a message.
+struct MessageServiceSettings: Equatable {
+    var connected = false
+    var options = MessageOptions()
+
+    init() {}
+
+    init(defaults: UserDefaults, service: MessageService) {
+        let key = Self.prefix(service)
+        connected = defaults.bool(forKey: key + "connected")
+        options = MessageOptions(showText: defaults.object(forKey: key + "showText") as? Bool ?? true,
+                                 popMuted: defaults.bool(forKey: key + "popMuted"),
+                                 popGroups: defaults.object(forKey: key + "popGroups") as? Bool ?? true)
+    }
+
+    func save(_ defaults: UserDefaults, service: MessageService) {
+        let key = Self.prefix(service)
+        defaults.set(connected, forKey: key + "connected")
+        defaults.set(options.showText, forKey: key + "showText")
+        defaults.set(options.popMuted, forKey: key + "popMuted")
+        defaults.set(options.popGroups, forKey: key + "popGroups")
+    }
+
+    private static func prefix(_ service: MessageService) -> String { "messages.\(service.rawValue)." }
 }

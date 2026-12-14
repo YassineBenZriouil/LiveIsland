@@ -188,7 +188,7 @@ struct CompactIsland: View {
     private var sharesWithMusic: Bool {
         guard model.musicPlaying else { return false }
         switch activity {
-        case .agentWorking, .agentDone, .agentNeedsYou, .timer: return true
+        case .agentWorking, .agentDone, .agentNeedsYou, .timer, .message: return true
         default: return false
         }
     }
@@ -203,6 +203,9 @@ struct CompactIsland: View {
         case .agentNeedsYou(let kind, let project):
             Image(systemName: request(kind, project)?.symbol ?? "hand.raised.fill")
                 .foregroundStyle(YBZ.Palette.textPrimary).pulsing()
+        case .message:
+            // Beside the music, only the sender's picture: a name wouldn't fit the wing.
+            EmptyView()
         default:
             trailing
         }
@@ -251,6 +254,7 @@ struct CompactIsland: View {
         case .charging: return "charging"
         case .lowBattery(let device, _): return "low-\(device ?? "mac")"
         case .eventSoon(let title, _): return "event-\(title)"
+        case .message(let message): return "message-\(message.id)"
         case .cameraOn: return "camera"
         case .microphoneOn: return "microphone"
         case .nowPlaying(let title, let playing): return "media-\(title)-\(playing)"
@@ -313,6 +317,8 @@ struct CompactIsland: View {
             }
         case .eventSoon:
             Image(systemName: "calendar").foregroundStyle(YBZ.Palette.iconActive)
+        case .message(let message):
+            MessageWingAvatar(message: message, size: layout.notch.height - 10)
         case .cameraOn:
             Image(systemName: "video.fill").foregroundStyle(YBZ.Palette.iconActive)
         case .microphoneOn:
@@ -395,6 +401,10 @@ struct CompactIsland: View {
             TimelineView(.periodic(from: .now, by: 15)) { context in
                 Text(Format.until(startsAt, from: context.date)).foregroundStyle(YBZ.Palette.textPrimary)
             }
+        case .message(let message):
+            // Who wrote: the conversation's name (the group's, in a group), never the text.
+            Text(message.conversation.name).foregroundStyle(YBZ.Palette.textPrimary).truncationMode(.tail)
+                .privacySensitive()
         case .cameraOn:
             Circle().fill(YBZ.Palette.iconActive).frame(width: YBZ.Space.s2, height: YBZ.Space.s2)
         case .microphoneOn(let app):

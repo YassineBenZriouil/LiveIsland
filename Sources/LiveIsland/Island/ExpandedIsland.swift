@@ -78,20 +78,26 @@ struct ExpandedIsland: View {
             .frame(height: header)
 
             ZStack(alignment: .top) {
-                switch model.tab {
-                case .media:
-                    // Measured at the height it needs, so the island fits it instead of
-                    // leaving empty glass below.
-                    MediaPage()
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                            let total = (header + YBZ.Space.s2 + height + YBZ.Space.s4).rounded(.up)
-                            if model.mediaPageHeight != total { model.mediaPageHeight = total }
-                        }
-                        .transition(page)
-                case .agents: AgentsPage().transition(page)
-                case .activity: ActivityPage().transition(page)
-                case .accounts: AccountsPage().transition(page)
+                if let card = model.messageCard {
+                    // A message opened the island for a moment: just its card.
+                    MessageCard(message: card).transition(page)
+                } else {
+                    switch model.tab {
+                    case .media:
+                        // Measured at the height it needs, so the island fits it instead of
+                        // leaving empty glass below.
+                        MediaPage()
+                            .fixedSize(horizontal: false, vertical: true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                                let total = (header + YBZ.Space.s2 + height + YBZ.Space.s4).rounded(.up)
+                                if model.mediaPageHeight != total { model.mediaPageHeight = total }
+                            }
+                            .transition(page)
+                    case .agents: AgentsPage().transition(page)
+                    case .activity: ActivityPage().transition(page)
+                    case .accounts: AccountsPage().transition(page)
+                    case .messages: MessagesPage().transition(page)
+                    }
                 }
             }
             .overlay(alignment: .top) {
@@ -105,6 +111,8 @@ struct ExpandedIsland: View {
         .foregroundStyle(YBZ.Palette.textPrimary)
         .background { AmbientGlow() }
         .animation(YBZ.Timing.reduced(YBZ.Timing.tab, reduceMotion), value: model.tab)
+        .animation(YBZ.Timing.reduced(YBZ.Timing.tab, reduceMotion), value: model.messageCard?.id)
+        .animation(YBZ.Timing.reduced(YBZ.Timing.tab, reduceMotion), value: model.messageFocus?.id)
     }
 
     /// Pages blur into each other, or only fade under Reduce Motion.
@@ -181,6 +189,7 @@ private struct TabButton: View {
 
     /// The badge's dot in words.
     private var badgeDescription: String? {
+        if tab == .messages, model.tab != .messages, model.unreadConversations > 0 { return "Unread messages" }
         guard tab == .agents, model.tab != .agents else { return nil }
         if model.sessions.contains(where: { $0.state == .waiting }) { return "An agent needs you" }
         if model.sessions.contains(where: { $0.state == .working }) { return "An agent is working" }
@@ -189,6 +198,11 @@ private struct TabButton: View {
 
     /// A dot on Agents: white when one needs the person, a quieter grey while one works.
     @ViewBuilder private var badge: some View {
+        if tab == .messages, model.tab != .messages, model.unreadConversations > 0 {
+            // Something unread in a connected service: a white dot, like an agent that needs you.
+            Circle().fill(YBZ.Palette.textPrimary).frame(width: YBZ.Size.dot, height: YBZ.Size.dot)
+                .offset(x: -YBZ.Space.half, y: YBZ.Space.half)
+        }
         if tab == .agents, model.tab != .agents {
             if model.sessions.contains(where: { $0.state == .waiting }) {
                 Circle().fill(YBZ.Palette.textPrimary).frame(width: YBZ.Size.dot, height: YBZ.Size.dot)

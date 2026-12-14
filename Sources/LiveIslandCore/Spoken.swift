@@ -74,6 +74,9 @@ public extension IslandActivity {
             }
             if request?.kind == .question { return "\(kind.displayName) has a question" + named(project, " in ") }
             return "\(kind.displayName) needs you" + named(project, " in ")
+        case .message(let message):
+            // The text is left out here: the island's own view says it when it's allowed.
+            return MessageText.spoken(message, showText: false, hidingDetails: hidingDetails)
         case .agentDone(let kind, let project):
             if request?.kind == .question { return "\(kind.displayName) asks you something" + named(project, " in ") }
             return "\(kind.displayName) is done" + named(project, " in ")
