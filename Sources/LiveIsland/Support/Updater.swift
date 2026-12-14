@@ -346,12 +346,19 @@ private final class Download: NSObject, URLSessionDownloadDelegate, @unchecked S
 
 /// The running app's signature and a downloaded one's, read with the Security framework.
 private enum CodeSignature {
-    /// The Team ID LiveIsland is signed with, or nil for an ad-hoc build.
+    /// The Team ID of a Developer ID build, or nil otherwise. A local build signed with an Apple
+    /// Development identity (so privacy grants survive rebuilds) has a team too, but releases are
+    /// ad hoc: comparing teams there would refuse every update.
     static func runningTeamID() -> String? {
         var code: SecCode?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var developerID: SecRequirement?
+        guard SecRequirementCreateWithString("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13]" as CFString,
+                                             [], &developerID) == errSecSuccess, let developerID,
+              SecStaticCodeCheckValidity(staticCode, [], developerID) == errSecSuccess
+        else { return nil }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
               let info = info as? [String: Any]

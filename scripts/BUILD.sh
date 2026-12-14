@@ -34,8 +34,17 @@ cp -R "$ADAPTER_FRAMEWORK" "$APP/Contents/Resources/"
 cp "$ADAPTER_SRC/bin/mediaremote-adapter.pl" "$APP/Contents/Resources/"
 cp "$ADAPTER_SRC/LICENSE" "$APP/Contents/Resources/MediaRemoteAdapter-LICENSE.txt"
 
-codesign --force --sign - "$APP/Contents/Resources/MediaRemoteAdapter.framework" >/dev/null
-codesign --force --options runtime --entitlements Resources/LiveIsland.entitlements --sign - "$APP" >/dev/null
+# Local installs are signed with the Mac's Apple Development identity when it has one, so
+# privacy grants (Full Disk Access, Accessibility, Calendar…) survive rebuilds: macOS ties them
+# to the signature, and an ad-hoc one changes with every build. Releases and CI stay ad hoc
+# (RELEASE.sh re-signs with a Developer ID when given one). Set SIGN_ID to override.
+SIGN="${SIGN_ID:-}"
+if [ -z "$SIGN" ] && [ "${INSTALL:-1}" = 1 ] && [ -z "${CI:-}" ]; then
+    SIGN=$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development/ {print $2; exit}')
+fi
+SIGN="${SIGN:--}"
+codesign --force --sign "$SIGN" "$APP/Contents/Resources/MediaRemoteAdapter.framework" >/dev/null
+codesign --force --options runtime --entitlements Resources/LiveIsland.entitlements --sign "$SIGN" "$APP" >/dev/null
 echo "Built $(pwd)/$APP"
 
 # 3. Install. The old copy stays until the new one is in place, so a failed copy loses nothing.
