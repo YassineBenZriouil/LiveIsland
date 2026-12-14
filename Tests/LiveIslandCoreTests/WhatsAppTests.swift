@@ -275,6 +275,18 @@ struct WhatsAppMappingTests {
         #expect(WhatsAppMapping.message(row(["archived": .integer(1)]), now: now)?.isArchived == true, "archived: a setting decides")
     }
 
+    @Test func theLastTextIsTheMessageNotWhatsAppsEncodedRecord() {
+        let chat: WhatsAppRow = ["pk": .integer(1), "jid": .text("447700900123@s.whatsapp.net"),
+                                 "lastDate": .real(SyntheticStore.coreData(now)), "lastType": .integer(0)]
+        let encoded = "KgQIABgAOABAkOj//////////AWIkRUY5MEE2OTMtNzY3OS00MTkwLUEwQjYtN0E0NUI="
+        let both = chat.merging(["lastText": .text(encoded), "lastMessageText": .text("On my way")]) { $1 }
+        #expect(WhatsAppMapping.conversation(both, now: now)?.lastText == "On my way")
+        #expect(WhatsAppMapping.conversation(chat.merging(["lastText": .text(encoded)]) { $1 }, now: now)?.lastText == nil)
+        #expect(WhatsAppMapping.conversation(chat.merging(["lastText": .text("See you")]) { $1 }, now: now)?.lastText == "See you")
+        #expect(WhatsAppMapping.conversation(chat.merging(["lastText": .text("Supercalifragilistic")]) { $1 }, now: now)?.lastText
+                == "Supercalifragilistic", "a long word is still text")
+    }
+
     @Test func mutedUntilAheadOrForever() {
         #expect(WhatsAppMapping.isMuted(SyntheticStore.coreData(now.addingTimeInterval(60)), now: now))
         #expect(!WhatsAppMapping.isMuted(SyntheticStore.coreData(now.addingTimeInterval(-60)), now: now))

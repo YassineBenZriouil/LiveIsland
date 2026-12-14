@@ -168,9 +168,29 @@ public enum WhatsAppMapping {
         return Conversation(
             ref: ref(jid: jid, name: row["name"]?.string),
             unread: unreadCount(row["unread"]?.int), lastDate: lastDate,
-            lastText: lastKind.textIsContent ? row["lastText"]?.string : nil, lastKind: lastKind,
+            lastText: lastKind.textIsContent ? lastText(row) : nil, lastKind: lastKind,
             lastFromMe: row["lastFromMe"]?.flag ?? false, isMuted: isMuted(row["mutedUntil"]?.double, now: now),
             isArchived: false, picture: row["picture"]?.string ?? row["groupPicture"]?.string)
+    }
+
+    /// The chat's last words: the last message's own text. The chat's `ZLASTMESSAGETEXT` is
+    /// only a fallback, because recent WhatsApp versions keep an encoded record there (base64
+    /// of a protobuf), which must never show as text.
+    static func lastText(_ row: WhatsAppRow) -> String? {
+        if let text = row["lastMessageText"]?.string, !text.isEmpty { return text }
+        guard let text = row["lastText"]?.string, !looksEncoded(text) else { return nil }
+        return text
+    }
+
+    /// One long run of base64 with no spaces, with symbols or digits in it (a long word has
+    /// none), that decodes to bytes that aren't text.
+    static func looksEncoded(_ text: String) -> Bool {
+        guard text.count >= 32, text.contains(where: { "+/0123456789".contains($0) }),
+              text.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+/=".contains($0)) }) else { return false }
+        var padded = text
+        while padded.count % 4 != 0 { padded += "=" }
+        guard let data = Data(base64Encoded: padded) else { return false }
+        return String(data: data, encoding: .utf8) == nil || data.contains { $0 < 0x09 }
     }
 
     /// Rows can repeat when a join matches twice (two pictures for one address): the first of

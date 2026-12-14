@@ -117,6 +117,7 @@ public enum WhatsAppQuery {
             "\(schema.column("s", "ZWACHATSESSION", "ZLASTMESSAGETEXT")) AS lastText",
             "\(schema.column("lm", "ZWAMESSAGE", "ZMESSAGETYPE", joined: schema.joinsLastMessage)) AS lastType",
             "\(schema.column("lm", "ZWAMESSAGE", "ZISFROMME", joined: schema.joinsLastMessage)) AS lastFromMe",
+            "\(schema.column("lm", "ZWAMESSAGE", "ZTEXT", joined: schema.joinsLastMessage)) AS lastMessageText",
         ] + chatColumns(schema)
         var joins: [String] = []
         if schema.joinsLastMessage { joins.append("LEFT JOIN ZWAMESSAGE lm ON lm.Z_PK = s.ZLASTMESSAGE") }
