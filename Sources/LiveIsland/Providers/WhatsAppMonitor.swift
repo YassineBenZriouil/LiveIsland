@@ -139,6 +139,8 @@ final class WhatsAppMonitor: MessageSource {
     private func publish(_ result: WhatsAppWorker.Result, withChats: Bool) {
         queued = false
         guard running else { return }
+        Logger(subsystem: "com.ybz.liveisland", category: "whatsapp-diag")
+            .notice("look status=\(String(describing: result.status), privacy: .public) new=\(result.messages.count, privacy: .public) unreadChats=\(result.unread.count, privacy: .public)")
         if again {
             again = false
             refresh(after: 0.25)
@@ -167,6 +169,11 @@ final class WhatsAppMonitor: MessageSource {
     private func startWatching() {
         let root = Self.container.path
         guard FileManager.default.fileExists(atPath: root) else { return }
+        // TEMP-DIAG: also watch WhatsApp's other containers to see where background messages land.
+        let groups = (NSHomeDirectory() as NSString).appendingPathComponent("Library/Group Containers")
+        let diagRoots = [root, groups + "/group.net.whatsapp.WhatsApp.private", groups + "/group.net.whatsapp.family",
+                         (NSHomeDirectory() as NSString).appendingPathComponent("Library/Containers/net.whatsapp.WhatsApp")]
+            .filter { FileManager.default.fileExists(atPath: $0) }
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in
@@ -174,6 +181,12 @@ final class WhatsAppMonitor: MessageSource {
             let monitor = Unmanaged<WhatsAppMonitor>.fromOpaque(info).takeUnretainedValue()
             let list = unsafeBitCast(paths, to: NSArray.self) as? [String] ?? []
             let rescan = (0..<count).contains { UInt32(flags[$0]) & UInt32(kFSEventStreamEventFlagMustScanSubDirs) != 0 }
+            // TEMP-DIAG: which files change, names only, digits masked.
+            for path in list.prefix(12) {
+                let masked = String(path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                    .map { $0.isNumber ? "#" : $0 })
+                Logger(subsystem: "com.ybz.liveisland", category: "whatsapp-diag").notice("fs \(masked, privacy: .public)")
+            }
             // Only the store and its write-ahead log: WhatsApp's media, caches and the shared
             // memory file change all the time and say nothing about new messages.
             let relevant = rescan || list.contains { path in
@@ -185,7 +198,7 @@ final class WhatsAppMonitor: MessageSource {
         }
         // No NoDefer: the stream itself waits a quarter second and hands over the burst at once.
         let flags = UInt32(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes)
-        guard let stream = FSEventStreamCreate(nil, callback, &context, [root] as CFArray,
+        guard let stream = FSEventStreamCreate(nil, callback, &context, diagRoots as CFArray,
                                                FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.25, flags) else { return }
         FSEventStreamSetDispatchQueue(stream, .main)
         FSEventStreamStart(stream)

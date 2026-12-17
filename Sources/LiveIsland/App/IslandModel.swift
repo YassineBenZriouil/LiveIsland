@@ -1317,7 +1317,12 @@ final class IslandModel: ObservableObject {
         if messageSnapshots[service] != update.snapshot { messageSnapshots[service] = update.snapshot }
         let context = MessagePop.Context(quietInFocus: quietInFocus, focused: focus.isFocused,
                                          serviceInFront: messageSources[service]?.isInFront ?? false)
-        if let message = MessagePop.pick(update.messages, options: options(for: service), context: context) {
+        let picked = MessagePop.pick(update.messages, options: options(for: service), context: context)
+        if !update.messages.isEmpty {   // TEMP-DIAG
+            Logger(subsystem: "com.ybz.liveisland", category: "whatsapp-diag").notice(
+                "receive new=\(update.messages.count, privacy: .public) picked=\(picked != nil, privacy: .public) focus=\(String(describing: self.focus.isFocused), privacy: .public) quiet=\(String(describing: self.quietInFocus), privacy: .public) inFront=\(context.serviceInFront, privacy: .public)")
+        }
+        if let message = picked {
             pop(message)
         }
         // Read in the service's app: the moment and its card go.
