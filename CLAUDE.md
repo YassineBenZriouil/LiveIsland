@@ -98,7 +98,7 @@ The landing page lives in its own private repo, `YassineBenZriouil/LiveIsland-La
 - Work directly on `main`. Never create branches or worktrees.
 - Commit messages never mention Claude or AI, and never include a `Co-Authored-By` trailer.
 - Never put an email address anywhere: code, docs, commits or scripts. The author is Yassine Ben Zriouil.
-- No GitHub or repo links in the app UI; credit links go only to https://ybz.vercel.app.
+- No GitHub or repo links in the app UI; credit links go only to https://yassine.benzriouil.com.
 - Markdown filenames are uppercase (`README.md`, `CLAUDE.md`, `AGENTS.md`).
 - Never reintroduce the original fork's author or links. `LICENSE` keeps the original MIT copyright line next to Yassine's because the license requires it; nothing else credits the original project.
 - No new third-party dependencies.

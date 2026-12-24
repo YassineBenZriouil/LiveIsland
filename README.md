@@ -8,7 +8,7 @@
 
 A Dynamic Island for the Mac's notch. It moves Claude Code and Codex to your next account before the one in use runs out, and shows who's working, what's playing, and how much room every account has left.
 
-**[Website](https://ybz-liveisland.vercel.app)**
+**[Website](https://liveisland.benzriouil.com)**
 
 <p>
   <img alt="Swift" src="https://img.shields.io/badge/Swift-111111?style=flat-square" />
@@ -231,7 +231,7 @@ LiveIsland isn't notarized by Apple yet. Installed with the command above, it op
 
 LiveIsland has no Dock icon. On first launch the island opens once and asks which agents you use; after that, point at the notch, or use the icon in the menu bar.
 
-Or get it from the **[website](https://ybz-liveisland.vercel.app)**.
+Or get it from the **[website](https://liveisland.benzriouil.com)**.
 
 ### Set up switching
 
@@ -416,8 +416,8 @@ MIT, © 2026 Yassine Ben Zriouil. See [LICENSE](LICENSE).
 
 ## Author
 
-Made by **Yassine Ben Zriouil**: [ybz.vercel.app](https://ybz.vercel.app) · [GitHub @YassineBenZriouil](https://github.com/YassineBenZriouil)
+Made by **Yassine Ben Zriouil**: [yassine.benzriouil.com](https://yassine.benzriouil.com) · [GitHub @YassineBenZriouil](https://github.com/YassineBenZriouil)
 
 ---
 
-<div align="center"><sub>Made with care by <a href="https://ybz.vercel.app">YBZ</a>.</sub></div>
+<div align="center"><sub>Made with care by <a href="https://yassine.benzriouil.com">YBZ</a>.</sub></div>
